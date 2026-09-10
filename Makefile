@@ -12,6 +12,7 @@ SHELL := /bin/bash
 # requires-python = ">=3.13"; `python3` is often older, so be explicit.
 PYTHON ?= python3.13
 VENV   ?= .venv
+SMOKE_VENV ?= .venv-smoke
 BIN    := $(VENV)/bin
 PY     := $(BIN)/python
 STAMPS := $(VENV)/.stamps
@@ -25,7 +26,6 @@ PKG := py_bootstrap
 SRC := $(PKG) tests tools
 DOC_OUT := docs/build
 
-# $(call group,NAME) -> the stamp file standing for "group NAME is installed"
 group = $(STAMPS)/group-$(1)
 
 
@@ -35,13 +35,11 @@ $(PY):
 	$(PYTHON) -m venv $(VENV)
 	$(PY) -m pip install --quiet --upgrade pip
 
-# Needs pip >= 25.1 for PEP 735 --group. Re-runs whenever pyproject.toml changes.
 $(STAMPS)/group-%: pyproject.toml | $(PY)
 	@mkdir -p $(@D)
 	$(PY) -m pip install --quiet --group $*
 	@touch $@
 
-# The package itself, for tasks that import it.
 $(STAMPS)/editable: pyproject.toml | $(PY)
 	@mkdir -p $(@D)
 	$(PY) -m pip install --quiet --editable .
@@ -68,25 +66,17 @@ cs: $(call group,cs)  ## Check code style (isort, black, flake8)
 ann: $(call group,ann)  ## Check type annotations with mypy
 	$(BIN)/mypy $(SRC)
 
-# tox owns the test suite: it builds the package and runs it on every supported
-# interpreter, which a single shared virtualenv cannot do. Which interpreters
-# those are is declared in tox.ini, pyproject.toml and ci.yml with nothing
-# linking them, so confirm they still agree before trusting what the run covered.
 .PHONY: test
 test: $(call group,tox)  ## Check the supported-Python list, then run the suite on every supported interpreter
 	$(PY) tools/check_matrix.py
 	$(PY) -m tox $(if $(PY_ENV),-e $(PY_ENV),)
 
-# The `ci` workflow runs exactly these targets, one per job. Keep the two in
-# step: a check worth enforcing on GitHub is worth failing locally first.
 .PHONY: check
 check: cs ann doc test cl-check  ## Run every check the `ci` workflow runs
 
 
 ##@ Documentation
 
-# docs/modules/ is gitignored and regenerated. Read the Docs runs this target
-# too, with VENV pointed at its own environment, so the flags live in one place.
 .PHONY: apidoc
 apidoc: $(call group,doc)  ## Regenerate the API reference stubs in docs/modules/
 	rm -rf docs/modules
@@ -110,6 +100,14 @@ cl-preview: $(call group,changelog)  ## Preview the collated changelog [VERSION=
 	$(BIN)/towncrier build --draft --version $(if $(VERSION),$(VERSION),UNRELEASED)
 
 
+# Guard for the targets that take VERSION=X.Y.Z.
+.PHONY: require-version
+require-version:
+	@test -n "$(VERSION)" || { \
+		echo "VERSION is required, e.g. make $(MAKECMDGOALS) VERSION=0.10.0" >&2; \
+		exit 1; \
+	}
+
 .PHONY: cl-build
 cl-build: require-version $(call group,changelog)  ## Collate changelog.d/ into CHANGELOG.md (VERSION=X.Y.Z)
 	$(BIN)/towncrier build --version $(VERSION) --yes
@@ -118,7 +116,7 @@ cl-build: require-version $(call group,changelog)  ## Collate changelog.d/ into 
 ##@ Release
 
 .PHONY: cut-tag
-cut-tag: $(call group,changelog)  ## Verify, write the CHANGELOG section, commit and tag (VERSION=X.Y.Z)
+cut-tag: require-version $(call group,changelog)  ## Verify, write the CHANGELOG section, commit and tag (VERSION=X.Y.Z)
 	$(PY) tools/check_version.py $(VERSION)
 	$(PY) tools/check_no_diff.py
 	$(BIN)/towncrier build --version $(VERSION) --yes
@@ -126,14 +124,25 @@ cut-tag: $(call group,changelog)  ## Verify, write the CHANGELOG section, commit
 	git commit --message "Prepare $(VERSION) version"
 	git tag v$(VERSION)
 
-# Also usable on its own: check out an old tag and rebuild that version.
 .PHONY: dist-build
-dist-build: $(call group,dist)  ## Build the distribution and check it installs
+dist-build: $(call group,dist)  ## Build the sdist and wheel into dist/ from a clean tree
 	$(PY) tools/check_no_diff.py
 	rm -rf dist
 	$(PY) -m build
 	rm -rf build
-	$(PY) tools/smoke.py
+
+.PHONY: dist-check
+dist-check:  ## Install the built wheel into a throwaway virtualenv and run tools/smoke.py
+	@test "$$(ls -1 dist/*.whl 2>/dev/null | wc -l)" = 1 || { \
+		echo "dist-check: expected exactly one wheel in dist/ - run make dist-build" >&2; \
+		exit 1; \
+	}
+	rm -rf $(SMOKE_VENV)
+	$(PYTHON) -m venv $(SMOKE_VENV)
+	$(SMOKE_VENV)/bin/python -m pip install --quiet --upgrade pip
+	$(SMOKE_VENV)/bin/python -m pip install --quiet dist/*.whl
+	$(SMOKE_VENV)/bin/python tools/smoke.py
+	rm -rf $(SMOKE_VENV)
 
 .PHONY: dist-upload
 dist-upload: $(call group,dist)  ## Upload DIST (default dist/*) to PYPI (default $(PYPI))
@@ -142,7 +151,7 @@ dist-upload: $(call group,dist)  ## Upload DIST (default dist/*) to PYPI (defaul
 
 # Prerequisites run left to right and stop at the first failure. Do not add -j.
 .PHONY: release
-release: cut-tag dist-build dist-upload  ## Cut the tag, build, upload (VERSION=X.Y.Z [PYPI=testpypi])
+release: cut-tag dist-build dist-check dist-upload  ## Cut the tag, build, check, upload (VERSION=X.Y.Z [PYPI=testpypi])
 
 
 ##@ Housekeeping
@@ -153,12 +162,9 @@ clean:  ## Remove build, test and doc artefacts (keeps every virtualenv)
 	find . -name '__pycache__' -type d -prune -exec rm -rf {} +
 
 .PHONY: venvclean
-venvclean: clean  ## Also remove the virtualenvs ($(VENV) and .tox/)
-	rm -rf $(VENV) .tox
+venvclean: clean  ## Also remove the virtualenvs ($(VENV), $(SMOKE_VENV) and .tox/)
+	rm -rf $(VENV) $(SMOKE_VENV) .tox
 
-# Targets are listed in definition order, not sorted: the sections below read as
-# the order you actually use them in. `##@ Name` starts a section, `## text`
-# after a target's prerequisites documents it.
 .PHONY: help
 help:  ## Show this help
 	@echo "py-bootstrap - make targets:"

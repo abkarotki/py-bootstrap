@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  pull_request:
+    branches:
+      - main
+      - "release/*"
+  push:
+    branches:
+      - main
+      - "release/*"
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{{{ github.event.pull_request.number || github.ref }}}}
+  cancel-in-progress: ${{{{ github.event_name == 'pull_request' }}}}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [cs, ann, doc, cl-check]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "{python_major}.{python_minor}"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: make ${{{{ matrix.target }}}} PYTHON=python
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "{python_major}.{python_minor}"
+            toxenv: py{python_major}{python_minor}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{{{ matrix.python }}}}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: make test PY_ENV=${{{{ matrix.toxenv }}}} PYTHON=python

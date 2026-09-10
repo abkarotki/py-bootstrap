@@ -42,21 +42,28 @@ $ bootstrap build --dest=./demo-app application --name=demo-app --description="T
 ## 4. Look at the result
 
 ```console
-$ tree -L 2 demo-app
+$ tree -L 2 -a --dirsfirst demo-app
 demo-app
-├── CHANGELOG.md
+├── .github
+│   └── workflows
+├── tests
+│   ├── __init__.py
+│   └── test_canary.py
+├── .gitignore
+├── .pre-commit-config.yaml
+├── Makefile
 ├── pyproject.toml
 ├── README.md
-├── requirements-dev.txt
-├── requirements.txt
-├── demo_app
-└── tests
-    └── __init__.py
+└── tox.ini
 ```
 
-You get a `pyproject.toml` pre-configured for `black`, `isort`, `flake8`, `mypy`
-and `tox`, a minimal `README.md`, a `demo_app` package directory for your code,
-and a `tests` directory. Make your first commit and start working.
+Your code goes in the root directory - an application has no package
+directory. A `Makefile` is the entry point for every task — `make deps`, then `make check`
+(`cs` + `ann` + `test`). `pyproject.toml` is pre-configured for `black`,
+`isort`, `flake8`, `mypy` and `coverage`, and declares the dev tooling as
+[PEP 735](https://peps.python.org/pep-0735/) dependency groups; `tox` is left
+with running the suite on each supported interpreter, and the `ci` workflow runs
+exactly the same `make` targets. Make your first commit and start working.
 
 ## Next steps
 

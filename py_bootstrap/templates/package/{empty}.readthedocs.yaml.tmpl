@@ -1,0 +1,24 @@
+# Read the Docs build configuration.
+# https://docs.readthedocs.io/en/stable/config-file/v2.html
+version: 2
+
+build:
+  os: ubuntu-24.04
+  tools:
+    python: "{python_major}.{python_minor}"
+  jobs:
+    post_checkout:
+      - git fetch --unshallow || true
+      - git fetch --tags || true
+    pre_build:
+      - python -m pip install --upgrade pip
+      - make apidoc VENV=$READTHEDOCS_VIRTUALENV_PATH
+
+sphinx:
+  configuration: docs/conf.py
+  fail_on_warning: false
+
+python:
+  install:
+    - method: pip
+      path: .

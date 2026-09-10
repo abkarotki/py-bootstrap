@@ -6,20 +6,20 @@ requires-python = ">={python_major}.{python_minor}"
 license = "Apache-2.0"
 license-files = ["LICEN[CS]E*", "AUTHORS.md"]
 authors = [{{name = "{author}", email = "{author_email}"}}]
-keywords = ["asyncio", "{name}"]
+keywords = ["{name}", "python", "package"]
 classifiers = [
     "Development Status :: 1 - Planning",
-    "Environment :: Other Environment",
-    "Framework :: AsyncIO",
     "Intended Audience :: Developers",
     "Natural Language :: English",
     "Operating System :: POSIX",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python",
     "Programming Language :: Python :: {python_major}.{python_minor}",
-    "Topic :: Internet",
+    "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-dynamic = ["version", "dependencies"]
+# The version comes from the latest `vX.Y.Z` git tag, via setuptools-scm.
+dynamic = ["version"]
+dependencies = []
 
 [project.urls]
 repository = "{repo}.git"
@@ -28,25 +28,60 @@ changelog = "{repo}/blob/main/CHANGELOG.md"
 [build-system]
 requires = [
     "setuptools",
-    "wheel"
+    "setuptools-scm",
 ]
 build-backend = "setuptools.build_meta"
+
+[dependency-groups]
+test = ["coverage"]
+tox = ["tox>=4.22"]
+format = [
+    "black",
+    "isort"
+]
+cs = [
+    {{include-group = "format"}},
+    "flake8",
+    "flake8-pyproject"
+]
+ann = ["mypy"]
+doc = [
+    "sphinx>=7",
+    "sphinx-rtd-theme>=3",
+    "myst-parser>=2",
+]
+changelog = ["towncrier"]
+scm = [
+    "setuptools",
+    "setuptools-scm"
+]
+dist = [
+    "build",
+    "twine"
+]
+release = [
+    {{include-group = "changelog"}},
+    {{include-group = "scm"}},
+    {{include-group = "dist"}},
+]
+dev = [
+    {{include-group = "test"}},
+    {{include-group = "format"}},
+    {{include-group = "cs"}},
+    {{include-group = "ann"}},
+    {{include-group = "doc"}},
+    {{include-group = "release"}},
+    "pre-commit",
+    "tox>=4.22",
+]
 
 [tool.setuptools]
 include-package-data = true
 
-[tool.setuptools.dynamic]
-version = {{attr = "{python_name}.VERSION"}}
-dependencies = {{file = ["requirements.txt"]}}
-
 [tool.setuptools.packages.find]
 include = ["{python_name}*"]
 
-[tool.setuptools.package-data]
-"*" = [
-    "make.bat",
-    "Makefile",
-]
+[tool.setuptools_scm]
 
 [tool.black]
 target-version = ['py{python_major}{python_minor}']
@@ -96,74 +131,44 @@ exclude_lines = [
 fail_under = 95
 omit = ["tests/*"]
 
-[tool.tox]
-envlist = ["cs", "ann", "utc"]
+[tool.towncrier]
+package_dir = "{python_name}"
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{{version}}] - {{project_date}}"
+issue_format = "[#{{issue}}]({repo}/issues/{{issue}})"
+underlines = ["", "", ""]
+wrap = false
+template = "changelog.d/_template.md"
+ignore = ["README.md", "_template.md"]
 
-[tool.tox.env.format]
-description = "Formats code by black and isort tools"
-deps = ["black", "isort"]
-skip_install = true
-commands = [
-    ["isort", "{python_name}"],
-    ["black", "{python_name}"],
-]
+[[tool.towncrier.type]]
+directory = "added"
+name = "Added"
+showcontent = true
 
-[tool.tox.env.cs]
-description = "Checks code style by black, isort and flake8 tools"
-deps = ["black", "isort", "flake8", "flake8-pyproject"]
-skip_install = true
-commands = [
-    ["isort", "--check-only", "--diff", "{python_name}"],
-    ["black", "--check", "--diff", "{python_name}"],
-    ["flake8", "{python_name}"],
-]
+[[tool.towncrier.type]]
+directory = "changed"
+name = "Changed"
+showcontent = true
 
-[tool.tox.env.ann]
-description = "Checks types annotations by mypy"
-deps = ["mypy"]
-skip_install = true
-commands = [
-    ["mypy", "{python_name}"],
-]
+[[tool.towncrier.type]]
+directory = "deprecated"
+name = "Deprecated"
+showcontent = true
 
-[tool.tox.env.utc]
-description = "Runs tests under coverage, prints a text report and builds HTML report"
-deps = ["--requirement={{toxinidir}}/requirements.txt", "coverage"]
-commands = [
-    ["coverage", "run", "--module", "unittest", "discover", "tests"],
-    ["coverage", "report"],
-    ["coverage", "html"],
-]
+[[tool.towncrier.type]]
+directory = "fixed"
+name = "Fixed"
+showcontent = true
 
-[tool.tox.env.doc]
-description = "Generates documentation using sphinx tool"
-deps = ["--requirement={{toxinidir}}/requirements.txt", "sphinx"]
-allowlist_externals = ["rm"]
-commands = [
-    ["rm", "-rf", "docs/modules"],
-    ["sphinx-apidoc", "--separate", "--no-toc", "--no-headings", "--module-first", "--output-dir=docs/modules", "--ext-viewcode", "{python_name}"],
-    ["sphinx-build", "-b", "html", "docs", "docs/build", "-v"],
-]
+[[tool.towncrier.type]]
+directory = "removed"
+name = "Removed"
+showcontent = true
 
-[tool.tox.env.build]
-description = "Builds PIP package using build tool"
-deps = ["build"]
-skip_install = true
-allowlist_externals = ["rm"]
-commands = [
-    ["python", "-m", "build", "--sdist"],
-    ["rm", "-rf", "build"],
-]
-
-
-[tool.tox.env.upload]
-description = "Uploads generated PIP package to PyPI index"
-deps = ["twine"]
-skip_install = true
-passenv = [
-    "PYPI_REPOSITORY_ALIAS",
-]
-set_env.PYPI_REPOSITORY_ALIAS = {{replace = "env", name = "PYPI_REPOSITORY_ALIAS", default = "testpypi"}}
-commands = [
-    ["twine", "upload", "--repository={{env:PYPI_REPOSITORY_ALIAS}}", "--verbose", "{{posargs}}"],
-]
+[[tool.towncrier.type]]
+directory = "security"
+name = "Security"
+showcontent = true

@@ -58,24 +58,37 @@ application: Provides bootstrapping for Python Applications
 package: Provides bootstrapping for Python Packages
 ...
 ```
-Both of these subcommands provide a minimal skeleton of Python Project based on `black`, `isort`, `flake`, `mypy` and `tox` automation tool.
+Both of these subcommands provide a minimal skeleton of a Python project based on `black`, `isort`, `flake8`, `mypy` and the `tox` automation tool.
 
 `Application` is a "final" project in `bootstrap` terms.
 
 `Package` is an "intermediate" project in `bootstrap` terms.
 
 The difference between them is the following: no need to build some package(s) from `applications` but it's important to do for `packages`.
-So, `tox` tool provides for `applications` a minimal set of predefined `commands`:
-- reformatting using `black` and `isort` tools.
-- check code style using `black` and `flake` tools.
-- check annotations using `mypy tool`.
-- running tests based on `unittests` framework and calculating a level of coverage using `coverage` tool.
 
+A generated `application` is maintained through `make` (`make` alone lists the targets):
+- `deps` - one `.venv`, filled on demand from the PEP 735 dependency groups in `pyproject.toml`. Nothing installs the application itself: its code sits in the root directory and every task runs against it in place.
+- `format`, `cs`, `ann` - formatting, code style and type annotations.
+- `test` - the suite under coverage on every supported interpreter, via `tox`.
+- `check` - everything the generated `ci` workflow runs: `cs` + `ann` + `test`.
 
-`tox` tool provides several additional `commands` for `packages:
-- generating documentation based on `sphinx` framework.
-- building versions of packages.
-- publishing prepared archives in PyPI or Test PyPI.
+Nothing is built or published from it, so it has no documentation, no changelog
+and no release automation, and its `version` sits in `pyproject.toml` as a
+literal.
+
+A generated `package` is maintained the same way this project is - through `make`,
+with the same targets (`make` alone lists them):
+- `format`, `cs`, `ann` - formatting, code style and type annotations.
+- `test` - the suite under coverage on every supported interpreter, via `tox`.
+- `doc` - documentation based on the `sphinx` framework.
+- `cl-preview` / `cl-check` / `cl-build` - `towncrier` news fragments in `changelog.d/`.
+- `dist-build`, `dist-check`, `dist-upload`, `release VERSION=X.Y.Z` - building versions of packages, checking the built wheel in a throwaway virtualenv, and publishing prepared archives in PyPI or Test PyPI.
+
+It comes with a `ci` workflow that runs exactly those targets, an Apache-2.0
+`LICENSE`, a Read the Docs configuration, and dev tooling declared as
+[PEP 735](https://peps.python.org/pep-0735/) dependency groups. Versions are
+derived from git tags by `setuptools-scm`, so nothing in the generated sources
+has to be edited to release.
 
 You can prepare and register your own bootstraps for speeding up your work.
 See topics below how to do it.
@@ -137,18 +150,25 @@ tree -L2
 ```
 You should see something like:
 ```bash
-├── CHANGELOG.md
+├── .github
+│   └── workflows
+│       └── ci.yml
+├── tests
+│   ├── __init__.py
+│   └── test_canary.py
+├── .gitignore
+├── .pre-commit-config.yaml
+├── Makefile
 ├── pyproject.toml
 ├── README.md
-├── requirements-dev.txt
-├── requirements.txt
-└── tests
-    └── __init__.py
+└── tox.ini
 ```
 So, you have got:
-- prepared `pyproject.toml` file with minimal configuration for the mentioned above tools.
+- a `Makefile` - the single entry point for every development task.
+- prepared `pyproject.toml` file with minimal configuration for the mentioned above tools, and the dev tooling declared as PEP 735 dependency groups.
+- a `ci` workflow running exactly the `make` targets `make check` runs.
 - minimal `README.md` file.
-- `demo_app` directory where you will place code of your application in the future.
+- the root directory itself, where you will place code of your application in the future - an application has no package directory.
 - `tests` directory where you will place future unit tests for testing you application.
 
 Congratulations! Now you are ready to make the first commit in your new application.
@@ -318,9 +338,10 @@ provisioned lazily rather than duplicated per task:
 - `cl-check`. Changelog Check. Fails if the branch adds no news fragment (CI runs this on every PR).
 - `cl-build VERSION=X.Y.Z`. Changelog. Collates `changelog.d/` fragments into `CHANGELOG.md` and removes them.
 - `cut-tag VERSION=X.Y.Z`. Verifies the version is releasable and unused and the working tree is clean, writes the `## [X.Y.Z]` section, commits it as `Prepare X.Y.Z version` and tags `vX.Y.Z`.
-- `dist-build`. Builds the sdist and wheel into `dist/` from a clean working tree, then installs the wheel into a throwaway virtualenv and checks `bootstrap list` works.
+- `dist-build`. Builds the sdist and wheel into `dist/` from a clean working tree.
+- `dist-check`. Installs the built wheel into a throwaway virtualenv holding nothing else and runs `tools/smoke.py` in it, which checks that `bootstrap list` works. `make` owns building that clean room; the script owns what is specific to this package.
 - `dist-upload`. Uploads `DIST` (default `dist/*`) to `PYPI` (default `pypi`) after `twine check --strict`.
-- `release VERSION=X.Y.Z [PYPI=testpypi]`. The whole flow: `cut-tag`, `dist-build`, `dist-upload`, stopping at the first failure.
+- `release VERSION=X.Y.Z [PYPI=testpypi]`. The whole flow: `cut-tag`, `dist-build`, `dist-check`, `dist-upload`, stopping at the first failure.
 - `clean` / `venvclean`. Removes build, test and doc artefacts / also removes the virtualenvs (`.venv` and `.tox/`).
 
 Run `make` with no target for the full list.
@@ -386,15 +407,16 @@ version constant to bump, no tokens, no manual `twine`. Setup and details:
    ```
    make cl-preview VERSION=0.10.0   # read the section the fragments will produce
    make cut-tag VERSION=0.10.0      # verify, write CHANGELOG.md, commit, tag v0.10.0
-   make dist-build                  # build and check the wheel installs
+   make dist-build                  # build the sdist and wheel
+   make dist-check                  # check the wheel installs and works
    make dist-upload                 # -> PyPI; PYPI=testpypi to rehearse
    git push origin <branch> --follow-tags
    ```
-   `make release VERSION=0.10.0` runs those three steps in one go.
+   `make release VERSION=0.10.0` runs those steps in one go.
 9. Validate in a fresh environment: `pip install ak-py-bootstrap`.
 
 To rebuild an already released version, check out its tag and run
-`make dist-build dist-upload` — `dist-build` derives the version from the tag,
+`make dist-build dist-check dist-upload` — `dist-build` derives the version from the tag,
 so the artefacts are identical to the original.
 
 Use the same flow for releasing distributions from release branches.

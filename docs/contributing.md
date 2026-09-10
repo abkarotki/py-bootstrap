@@ -36,9 +36,10 @@ stamp file — so re-running a target that is already provisioned costs nothing.
 | `cl-check` | fail if the branch adds no news fragment (CI runs this on PRs) | `changelog` |
 | `cl-build VERSION=X.Y.Z` | collate `changelog.d/` fragments into `CHANGELOG.md` | `changelog` |
 | `cut-tag VERSION=X.Y.Z` | verify, write the `## [X.Y.Z]` section, commit and tag | `changelog` |
-| `dist-build` | build sdist + wheel from a clean tree, check the wheel installs | `dist` |
+| `dist-build` | build sdist + wheel from a clean tree | `dist` |
+| `dist-check` | install the built wheel into a throwaway virtualenv and run `tools/smoke.py` | — |
 | `dist-upload` | `twine check --strict` then upload `DIST` to `PYPI` | `dist` |
-| `release VERSION=X.Y.Z` | `cut-tag` + `dist-build` + `dist-upload` | — |
+| `release VERSION=X.Y.Z` | `cut-tag` + `dist-build` + `dist-check` + `dist-upload` | — |
 | `clean` / `venvclean` | remove build artefacts / also remove the virtualenvs (`.venv`, `.tox/`) | — |
 
 Useful variables: `VERSION`, `PYPI` (index alias, default `pypi`), `DIST`
@@ -82,7 +83,7 @@ Releasing is manual and runs from a clean checkout:
 
 ```console
 $ make cl-preview VERSION=0.10.0   # read the section the fragments will produce
-$ make release VERSION=0.10.0      # cut-tag + dist-build + dist-upload
+$ make release VERSION=0.10.0      # cut-tag + dist-build + dist-check + dist-upload
 $ git push origin main --follow-tags
 ```
 

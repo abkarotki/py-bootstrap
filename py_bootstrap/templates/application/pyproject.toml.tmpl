@@ -4,10 +4,29 @@ version = "0.1.0"
 description = "{description}"
 readme = "README.md"
 requires-python = ">={python_major}.{python_minor}"
-dynamic = ["dependencies"]
+dependencies = []
 
-[tool.setuptools.dynamic]
-dependencies = {{file = ["requirements.txt"]}}
+[dependency-groups]
+test = ["coverage"]
+tox = ["tox>=4.22"]
+format = [
+    "black",
+    "isort"
+]
+cs = [
+    {{include-group = "format"}},
+    "flake8",
+    "flake8-pyproject"
+]
+ann = ["mypy"]
+dev = [
+    {{include-group = "test"}},
+    {{include-group = "format"}},
+    {{include-group = "cs"}},
+    {{include-group = "ann"}},
+    "pre-commit",
+    "tox>=4.22",
+]
 
 [tool.black]
 target-version = ['py{python_major}{python_minor}']
@@ -26,7 +45,7 @@ import-order-style = "pep8"
 
 [tool.mypy]
 check_untyped_defs = true
-exclude = "/(.venv)"
+exclude = "/(.venv|.tox)"
 files = "**/*.py"
 follow_imports = "silent"
 ignore_missing_imports = true
@@ -44,8 +63,8 @@ disable_error_code = [
 ]
 
 [tool.coverage.run]
-omit = ["tests/*"]
-source = ["{python_name}"]
+source = ["."]
+omit = [".venv/*", ".tox/*"]
 
 [tool.coverage.report]
 exclude_lines = [
@@ -54,4 +73,4 @@ exclude_lines = [
     "if __name__ == .__main__.:",
 ]
 fail_under = 95
-omit = ["tests/*"]
+omit = [".venv/*", ".tox/*"]

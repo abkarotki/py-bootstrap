@@ -154,15 +154,25 @@ class MainTestCase(TestCase):
         destination_path = Path() / self.destination_dir
         assert destination_path.is_dir()
         assert not (destination_path / "__entry_point__.py").is_file()
+        # A flat layout: the application's code goes in the root directory.
+        assert not (destination_path / "test_app").exists()
         assert (destination_path / "tests").is_dir()
         assert (destination_path / "tests" / "__init__.py").is_file()
+        assert (destination_path / "tests" / "test_canary.py").is_file()
+        workflows_path = destination_path / ".github" / "workflows"
+        assert workflows_path.is_dir()
+        assert (workflows_path / "ci.yml").is_file()
         assert (destination_path / ".gitignore").is_file()
-        assert (destination_path / "CHANGELOG.md").is_file()
+        assert (destination_path / ".pre-commit-config.yaml").is_file()
+        assert (destination_path / "Makefile").is_file()
         assert (destination_path / "pyproject.toml").is_file()
         assert (destination_path / "README.md").is_file()
-        assert (destination_path / "requirements.txt").is_file()
-        assert (destination_path / "requirements-dev.txt").is_file()
         assert (destination_path / "tox.ini").is_file()
+        # A final project: nothing is built or published from it.
+        assert not (destination_path / "CHANGELOG.md").is_file()
+        assert not (destination_path / "changelog.d").exists()
+        assert not (destination_path / "docs").exists()
+        assert not (destination_path / "tools").exists()
 
     def test_build_bootstrap_bootstrap_help(self):
         mock_stdout = io.StringIO()
@@ -262,24 +272,34 @@ class MainTestCase(TestCase):
         destination_path = Path() / self.destination_dir
         assert destination_path.is_dir()
         assert not (destination_path / "__entry_point__.py").is_file()
+        assert (destination_path / "changelog.d").is_dir()
+        assert (destination_path / "changelog.d" / "README.md").is_file()
+        assert (destination_path / "changelog.d" / "_template.md").is_file()
         assert (destination_path / "docs").is_dir()
-        assert (destination_path / "docs" / "__init__.py").is_file()
         assert (destination_path / "docs" / "conf.py").is_file()
-        assert (destination_path / "docs" / "index.rst").is_file()
-        assert (destination_path / "docs" / "make.bat").is_file()
-        assert (destination_path / "docs" / "Makefile").is_file()
+        assert (destination_path / "docs" / "index.md").is_file()
         assert (destination_path / "test_pkg").is_dir()
         assert (destination_path / "test_pkg" / "__init__.py").is_file()
         assert (destination_path / "tests").is_dir()
         assert (destination_path / "tests" / "__init__.py").is_file()
         assert (destination_path / "tests" / "test_package.py").is_file()
+        assert (destination_path / "tools").is_dir()
+        assert (destination_path / "tools" / "check_matrix.py").is_file()
+        assert (destination_path / "tools" / "check_no_diff.py").is_file()
+        assert (destination_path / "tools" / "check_version.py").is_file()
+        assert (destination_path / "tools" / "smoke.py").is_file()
+        workflows_path = destination_path / ".github" / "workflows"
+        assert workflows_path.is_dir()
+        assert (workflows_path / "ci.yml").is_file()
         assert (destination_path / ".gitignore").is_file()
+        assert (destination_path / ".pre-commit-config.yaml").is_file()
+        assert (destination_path / ".readthedocs.yaml").is_file()
         assert (destination_path / "AUTHORS.md").is_file()
         assert (destination_path / "CHANGELOG.md").is_file()
+        assert (destination_path / "LICENSE").is_file()
+        assert (destination_path / "Makefile").is_file()
         assert (destination_path / "pyproject.toml").is_file()
         assert (destination_path / "README.md").is_file()
-        assert (destination_path / "requirements.txt").is_file()
-        assert (destination_path / "requirements-dev.txt").is_file()
         assert (destination_path / "tox.ini").is_file()
 
     def test_export_bootstrap_help(self):
@@ -347,15 +367,23 @@ class MainTestCase(TestCase):
         destination_path = Path() / self.destination_dir
         assert destination_path.is_dir()
         assert (destination_path / "__entry_point__.py").is_file()
+        assert not (destination_path / "{python_name}").exists()
         assert (destination_path / "tests").is_dir()
         assert (destination_path / "tests" / "__init__.py").is_file()
+        assert (destination_path / "tests" / "test_canary.py.tmpl").is_file()
+        # Dotted paths keep their `{empty}` placeholder until they are built.
+        workflows_path = destination_path / "{empty}.github" / "workflows"
+        assert workflows_path.is_dir()
+        assert (workflows_path / "ci.yml.tmpl").is_file()
         assert (destination_path / "{empty}.gitignore.tmpl").is_file()
-        assert (destination_path / "CHANGELOG.md.tmpl").is_file()
+        assert (
+            destination_path / "{empty}.pre-commit-config.yaml.tmpl"
+        ).is_file()
+        assert (destination_path / "Makefile.tmpl").is_file()
         assert (destination_path / "pyproject.toml.tmpl").is_file()
         assert (destination_path / "README.md.tmpl").is_file()
-        assert (destination_path / "requirements.txt").is_file()
-        assert (destination_path / "requirements-dev.txt").is_file()
         assert (destination_path / "tox.ini.tmpl").is_file()
+        assert not (destination_path / "CHANGELOG.md.tmpl").is_file()
 
     def test_export_bootstrap_bootstrap_help(self):
         mock_stdout = io.StringIO()
@@ -430,12 +458,12 @@ class MainTestCase(TestCase):
         destination_path = Path() / self.destination_dir
         assert destination_path.is_dir()
         assert (destination_path / "__entry_point__.py").is_file()
+        assert (destination_path / "changelog.d").is_dir()
+        assert (destination_path / "changelog.d" / "README.md.tmpl").is_file()
+        assert (destination_path / "changelog.d" / "_template.md").is_file()
         assert (destination_path / "docs").is_dir()
-        assert (destination_path / "docs" / "__init__.py").is_file()
         assert (destination_path / "docs" / "conf.py.tmpl").is_file()
-        assert (destination_path / "docs" / "index.rst.tmpl").is_file()
-        assert (destination_path / "docs" / "make.bat").is_file()
-        assert (destination_path / "docs" / "Makefile").is_file()
+        assert (destination_path / "docs" / "index.md.tmpl").is_file()
         assert (destination_path / "{python_name}").is_dir()
         assert (
             destination_path / "{python_name}" / "__init__.py.tmpl"
@@ -443,13 +471,26 @@ class MainTestCase(TestCase):
         assert (destination_path / "tests").is_dir()
         assert (destination_path / "tests" / "__init__.py").is_file()
         assert (destination_path / "tests" / "test_package.py.tmpl").is_file()
+        assert (destination_path / "tools").is_dir()
+        assert (destination_path / "tools" / "check_matrix.py").is_file()
+        assert (destination_path / "tools" / "check_no_diff.py").is_file()
+        assert (destination_path / "tools" / "check_version.py").is_file()
+        assert (destination_path / "tools" / "smoke.py.tmpl").is_file()
+        # Dotted paths keep their `{empty}` placeholder until they are built.
+        workflows_path = destination_path / "{empty}.github" / "workflows"
+        assert workflows_path.is_dir()
+        assert (workflows_path / "ci.yml.tmpl").is_file()
         assert (destination_path / "{empty}.gitignore.tmpl").is_file()
+        assert (
+            destination_path / "{empty}.pre-commit-config.yaml.tmpl"
+        ).is_file()
+        assert (destination_path / "{empty}.readthedocs.yaml.tmpl").is_file()
         assert (destination_path / "AUTHORS.md.tmpl").is_file()
         assert (destination_path / "CHANGELOG.md.tmpl").is_file()
+        assert (destination_path / "LICENSE.tmpl").is_file()
+        assert (destination_path / "Makefile.tmpl").is_file()
         assert (destination_path / "pyproject.toml.tmpl").is_file()
         assert (destination_path / "README.md.tmpl").is_file()
-        assert (destination_path / "requirements.txt").is_file()
-        assert (destination_path / "requirements-dev.txt").is_file()
         assert (destination_path / "tox.ini.tmpl").is_file()
 
     def test_register_bootstrap_help(self):

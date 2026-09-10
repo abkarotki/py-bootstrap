@@ -70,7 +70,10 @@ instance/
 .scrapy
 
 # Sphinx documentation
+#   `make apidoc` regenerates docs/modules/, `make doc` writes docs/build/.
 docs/_build/
+docs/build/
+docs/modules/
 
 # PyBuilder
 .pybuilder/
@@ -123,6 +126,8 @@ celerybeat.pid
 # Environments
 .env
 .venv
+#   `make dist-check` builds its clean room here.
+.venv-smoke
 env/
 venv/
 ENV/

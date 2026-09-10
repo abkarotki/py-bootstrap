@@ -1,0 +1,1 @@
+Fixed `make cl-build`, which failed with `No rule to make target 'require-version'` — the guard target it depends on was never written. It is now defined, and `make cut-tag` uses it too, so both fail with a readable message when `VERSION` is missing.

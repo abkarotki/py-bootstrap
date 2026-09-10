@@ -2,51 +2,82 @@
 
 {description}.
 
-## For Developers
-Let's consider that we have already cloned the repository.
+## For developers
 
-### Prepare a virtual environment
+### Layout
 
-Run the following commands:
+The application's code lives in the root directory, next to `tests/` - there is
+no package directory to import through. Add modules where you need them; every
+`make` target already covers the whole tree.
+
+### Preparing a virtual environment
+
+Everything goes through `make`, which creates `.venv` on demand and installs
+only the [PEP 735](https://peps.python.org/pep-0735/) dependency group each
+target needs:
+
 ```bash
-python{python_major}.{python_minor} -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
+make deps
 ```
 
-### Tox functionality
-The application provides the following ['tox' tooling](https://tox.wiki/en/latest/):
-- `cs`. Code Style. Checks project's code style using `black` and `flake8` tools.
-- `ann`. Annotation. Checks types annotations in the project using `mypy` tool.
-- `utc`. Unit Tests with Coverage. Runs project's unit tests and calculates a level of coverage.
-- `format`. Formatting. Reformats code in the project using `black` and `isort` tools.
+Dev tooling is declared as dependency groups in `pyproject.toml`: `test`,
+`tox`, `format`, `cs`, `ann`, and the umbrella `dev`. Runtime dependencies go
+in `[project] dependencies`.
 
-Run `tox l` command for details.
+### Make targets
+
+Run `make` on its own for the full list:
+
+| Target | Purpose |
+| --- | --- |
+| `deps` | install every dev dependency into `.venv` |
+| `format` | reformat with `isort` + `black` |
+| `cs` | code style - `isort`, `black`, `flake8` |
+| `ann` | type checks - `mypy` |
+| `test` | run the suite under coverage on every supported interpreter, via `tox` |
+| `check` | everything the `ci` workflow runs: `cs` + `ann` + `test` |
+
+Useful variables: `PY_ENV` (a single tox env for `make test`), `PYTHON`, `VENV`.
+
+`tox` is kept for one job only: running the test suite against every supported
+interpreter. `make test` drives it, so you rarely invoke it directly.
+
+```bash
+make test               # every supported interpreter
+make test PY_ENV=py{python_major}{python_minor}   # just one
+```
+
+The interpreter list is declared twice - `tox.ini` `env_list` and the `ci.yml`
+test matrix. Nothing links them, so change both together.
+
+### Versions
+
+This is a final project: nothing is built or published from it, so `version` in
+`pyproject.toml` is written by hand. Bump it when it means something to you.
 
 ### Development rules and agreements
-Follow Python's principles [PEP 20 – The Zen of Python](https://peps.python.org/pep-0020/):
+
+Follow Python's principles [PEP 20 - The Zen of Python](https://peps.python.org/pep-0020/):
 - Simple is better than complex.
 - Explicit is better than implicit. And so on...
 
 Follow ["SOLID"](https://en.wikipedia.org/wiki/SOLID) principles:
 - Single responsibility principle.
-- Open–closed principle.
+- Open-closed principle.
 - Liskov substitution principle.
 - Interface segregation principle.
 - Dependency inversion principle.
 
 ### Branching model
-Based on "GitHub-Flow". Extends by release branches on demand. Rules:
-- `main` branch is default stable branch. It uses for releasing new stable distributions.
-- Use different `<feature>` branches for developing. Count of commits in feature branches and them messages are not limited.
-- Code in "feature" branches should be prepared and tested properly before merging. Running `tox` should pass successfully.
-- Merging branches is enabled in the same branch from it was born. Squash commits before merging. Make rebasing on target branch, merge with `--ff-only` strategy.
-- Merging code in `main` branch is an intention to release it. So, almost all commits in `main` branch should be tagged.
-- Follow [PEP 440](https://peps.python.org/pep-0440/) principles for tagging commits.
-- Tags in `<major>.<minor>.<patch>` in `main` branch are placeholders for creating corresponded release branches.
-- Use release branches for maintaining several versions at the same time. Format of release branches is `release/<major>.<minor>`.
-- Tags on `main` branch should increase monotonic. It's forbidden to create tags in sequence like: `0.2.0` -> `0.2.1` -> `0.3.0` -> `0.3.1` -> `0.2.2`. Start a release branch `release/0.2` from tag `0.2.1` and implement required logic. Mark the commit in the release branch as `0.2.2` and release it.
-- Use `cherry-pick` mechanisms for transferring changes between `main` branch and supported release branches. So, make `cherry-pick` of `0.2.2` commit from `release/0.2` branch into `main` and deliver it as `0.3.2` for instance.
 
-Recap: Every time commits structure in the project should look as a tree.
+Based on "GitHub-Flow". Extends by release branches on demand. Rules:
+- `main` branch is the default stable branch.
+- Use separate `<feature>` branches for developing. The number of commits in feature branches and their messages are not limited.
+- Code in feature branches should be prepared and tested properly before merging. `make check` should pass.
+- Merge a branch into the branch it was born from. Squash commits before merging, rebase on the target branch, merge with the `--ff-only` strategy.
+- Follow [PEP 440](https://peps.python.org/pep-0440/) principles for tagging commits.
+- Use release branches for maintaining several versions at the same time. The format of release branches is `release/<major>.<minor>`.
+- Tags on `main` should increase monotonically. It's forbidden to create tags in a sequence like: `0.2.0` -> `0.2.1` -> `0.3.0` -> `0.3.1` -> `0.2.2`. Start a release branch `release/0.2` from tag `0.2.1` and implement the required logic there. Mark the commit in the release branch as `0.2.2`.
+- Use `cherry-pick` for transferring changes between `main` and supported release branches.
+
+Recap: the commit structure of the project should always look like a tree.

@@ -1,0 +1,84 @@
+# Development maintaining entrypoint:
+#
+#   make              show the target list
+#   make check        cs + ann + test
+
+SHELL := /bin/bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+.DELETE_ON_ERROR:
+
+# requires-python = ">={python_major}.{python_minor}"; `python3` is often older, so be explicit.
+PYTHON ?= python{python_major}.{python_minor}
+VENV   ?= .venv
+BIN    := $(VENV)/bin
+PY     := $(BIN)/python
+STAMPS := $(VENV)/.stamps
+
+# The application's code lives in the root directory, next to tests/.
+SRC := .
+
+# $(call group,NAME) -> the stamp file standing for "group NAME is installed"
+group = $(STAMPS)/group-$(1)
+
+
+##@ Environment
+
+$(PY):
+	$(PYTHON) -m venv $(VENV)
+	$(PY) -m pip install --quiet --upgrade pip
+
+# Needs pip >= 25.1 for PEP 735 --group. Re-runs whenever pyproject.toml changes.
+$(STAMPS)/group-%: pyproject.toml | $(PY)
+	@mkdir -p $(@D)
+	$(PY) -m pip install --quiet --group $*
+	@touch $@
+
+.PHONY: deps
+deps: $(call group,dev)  ## Install every dev dependency into $(VENV)
+
+
+##@ Code quality
+
+.PHONY: format
+format: $(call group,format)  ## Format code with isort and black
+	$(BIN)/isort $(SRC)
+	$(BIN)/black $(SRC)
+
+.PHONY: cs
+cs: $(call group,cs)  ## Check code style (isort, black, flake8)
+	$(BIN)/isort --check-only --diff $(SRC)
+	$(BIN)/black --check --diff $(SRC)
+	$(BIN)/flake8 $(SRC)
+
+.PHONY: ann
+ann: $(call group,ann)  ## Check type annotations with mypy
+	$(BIN)/mypy $(SRC)
+
+.PHONY: test
+test: $(call group,tox)  ## Run the suite under coverage on every supported interpreter
+	$(PY) -m tox $(if $(PY_ENV),-e $(PY_ENV),)
+
+.PHONY: check
+check: cs ann test  ## Run every check the `ci` workflow runs
+
+
+##@ Housekeeping
+
+.PHONY: clean
+clean:  ## Remove build, test and doc artefacts (keeps every virtualenv)
+	rm -rf htmlcov .coverage coverage.xml .mypy_cache
+	find . -name '__pycache__' -type d -prune -exec rm -rf {{}} +
+
+.PHONY: venvclean
+venvclean: clean  ## Remove the virtualenvs ($(VENV), $(SMOKE_VENV) and .tox/)
+	rm -rf $(VENV) $(SMOKE_VENV) .tox
+
+.PHONY: help
+help:  ## Show this help
+	@echo "{name} - make targets:"
+	@awk 'BEGIN {{FS = ":.*## "}} \
+		/^##@ / {{printf "\n%s\n", substr($$0, 5); next}} \
+		/^[a-z][a-zA-Z0-9_-]*:.*## / {{printf "  %-16s %s\n", $$1, $$2}}' $(MAKEFILE_LIST)
+	@echo
+	@echo "Variables: PY_ENV, PYTHON, VENV"

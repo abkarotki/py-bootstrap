@@ -158,7 +158,7 @@ flow is identical on any machine.
 
 ```bash
 make cl-preview VERSION=0.10.0       # read the section the fragments will produce
-make release VERSION=0.10.0          # cut-tag + dist-build + dist-upload
+make release VERSION=0.10.0          # cut-tag + dist-build + dist-check + dist-upload
 git push origin main --follow-tags
 ```
 
@@ -171,12 +171,13 @@ Individual targets, if you'd rather run them by hand:
 | `make cl-preview VERSION=X.Y.Z` | preview the collated `changelog.d/` section |
 | `make cl-build VERSION=X.Y.Z` | collate `changelog.d/` into `CHANGELOG.md` |
 | `make cut-tag VERSION=X.Y.Z` | verify, collate, commit `Prepare X.Y.Z version`, tag `vX.Y.Z` |
-| `make dist-build` | sdist + wheel from a clean tree, then check the wheel installs |
+| `make dist-build` | sdist + wheel from a clean tree |
+| `make dist-check` | install the built wheel into a throwaway virtualenv and run `tools/smoke.py` |
 | `make dist-upload` | `twine check --strict` then upload `DIST` to `PYPI` |
-| `make release VERSION=X.Y.Z` | `cut-tag` + `dist-build` + `dist-upload` |
+| `make release VERSION=X.Y.Z` | `cut-tag` + `dist-build` + `dist-check` + `dist-upload` |
 
 To rebuild a released version, check out its tag and run
-`make dist-build dist-upload`.
+`make dist-build dist-check dist-upload`.
 
 ```{note}
 Release candidates are not supported by the current flow. `cut-tag` collates the

@@ -1,12 +1,19 @@
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as dist_version
 from unittest import TestCase
 
 import {python_name} as package
 
 
 class PackageTestCase(TestCase):
-    def test_package(self):
-        assert package.NAME
-        assert package.VERSION
-        assert package.PY_VERSION
-        assert package.AUTHOR
-        assert package.AUTHOR_EMAIL
+    def test_package_is_documented(self):
+        assert package.__doc__
+
+    def test_package_reports_a_version(self):
+        # setuptools-scm stamps the version at build time, so this only holds
+        # for an installed distribution - which is how `make test` runs.
+        try:
+            version = dist_version("{name}")
+        except PackageNotFoundError:
+            self.skipTest("{name} is not installed - run `make test`")
+        assert version

@@ -18,8 +18,8 @@ package: Provides bootstrapping for Python Packages
 ...
 $ bootstrap build application --name=demo-app --description="The demo application"
 ...
-$ tox -e format
-$ tox
+$ make format
+$ make check
 ...
 $ git init
 $ git add .

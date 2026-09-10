@@ -2,25 +2,29 @@
 
 {description}.
 
-## For Consumers
+## For consumers
 
 ### Installation
-Prepare a virtual environment if missed:
+
 ```bash
 python{python_major}.{python_minor} -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-```
-Install the package:
-```bash
-pip install --extra-index-url=https://test.pypi.org/simple/ {name}
+pip install {name}
 ```
 
-## For Developers
+The installed version comes from the distribution metadata:
+
+```python
+from importlib.metadata import version
+
+version("{name}")
+```
+
+## For developers
 
 ### Cloning the project
 
-Run the following commands:
 ```bash
 git clone {repo}.git
 cd {name}
@@ -28,67 +32,137 @@ cd {name}
 
 ### Preparing a virtual environment
 
-Run the following commands:
+Everything goes through `make`, which creates `.venv` on demand and installs
+only the [PEP 735](https://peps.python.org/pep-0735/) dependency group each
+target needs:
+
 ```bash
-python{python_major}.{python_minor} -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
+make deps
 ```
 
-### Tox functionality
-The package provides the following ['tox' tooling](https://tox.wiki/en/latest/):
-- `cs`. Code Style. Checks project's code style using `black` and `flake8` tools.
-- `ann`. Annotation. Checks types annotations in the project using `mypy` tool.
-- `utc`. Unit Tests with Coverage. Runs project's unit tests and calculates a level of coverage.
-- `format`. Formatting. Reformats code in the project using `black` and `isort` tools.
-- `doc`. Documentation. Generates project's documentation using `sphinx` tool.
-- `build`. Builds an archive for distributing the project via PyPI.
-- `upload`. Uploads a prepared distribution archive into one of PyPI (main or test). Uses Test PyPI by default.
+Dev tooling is declared as dependency groups in `pyproject.toml`: `test`,
+`tox`, `format`, `cs`, `ann`, `doc`, `changelog`, `scm`, `dist`, `release`, and
+the umbrella `dev`.
 
-Run `tox l` command for details.
+### Make targets
+
+Run `make` on its own for the full list:
+
+| Target | Purpose |
+| --- | --- |
+| `deps` | install every dev dependency into `.venv` |
+| `format` | reformat with `isort` + `black` |
+| `cs` | code style - `isort`, `black`, `flake8` |
+| `ann` | type checks - `mypy` |
+| `test` | check the supported-Python list, then run the suite under coverage on every supported interpreter via `tox` |
+| `check` | everything the `ci` workflow runs: `cs` + `ann` + `doc` + `test` + `cl-check` |
+| `apidoc` / `doc` | regenerate `docs/modules/` / build the HTML documentation |
+| `cl-preview` / `cl-check` / `cl-build` | preview, enforce and collate `changelog.d/` news fragments |
+| `cut-tag VERSION=X.Y.Z` | verify, write the `## [X.Y.Z]` section, commit and tag |
+| `dist-build` | build the sdist and wheel into `dist/` from a clean tree |
+| `dist-check` | install the built wheel into a throwaway virtualenv and run `tools/smoke.py` |
+| `dist-upload` | `twine check --strict`, then upload the distribution |
+| `release VERSION=X.Y.Z` | `cut-tag` + `dist-build` + `dist-check` + `dist-upload` |
+| `clean` / `venvclean` | remove artefacts / also remove `.venv`, `.venv-smoke` and `.tox/` |
+
+Useful variables: `VERSION`, `PYPI` (index alias, default `pypi` - pass
+`PYPI=testpypi` to rehearse), `DIST`, `PY_ENV` (a single tox env for
+`make test`), `AGAINST` (for `cl-check`), `PYTHON`, `VENV`.
+
+`tox` is kept for one job only: running the test suite against every supported
+interpreter. `make test` drives it, so you rarely invoke it directly.
+
+```bash
+make test               # every supported interpreter
+make test PY_ENV=py{python_major}{python_minor}   # just one
+```
+
+### Checking the built distribution
+
+`make dist-check` installs the wheel from `dist/` into `.venv-smoke`, a
+virtualenv holding nothing else, and runs `tools/smoke.py` with that
+interpreter. Splitting it that way keeps the generic half - build the clean
+room, install the wheel - in the `Makefile`, where it needs no editing, and
+leaves `tools/smoke.py` for the checks only this package can make.
+
+That script starts out empty, and the failures worth catching there are the
+ones the source tree cannot show: a missing subpackage, data files a
+`package-data` glob dropped, a console script that does not start, an
+undeclared third-party import. Everything it imports comes from the install, so
+add to it as the package grows:
+
+```python
+def main() -> None:
+    import {python_name}
+
+    assert {python_name}.__doc__
+```
+
+A failed check leaves `.venv-smoke` in place on purpose, to poke at.
+
+### Versions
+
+Version numbers are never written down in the source: `setuptools-scm` derives
+them from the latest `vX.Y.Z` git tag, so a release is a tag and nothing else.
+`make cut-tag` writes the tag for you.
+
+### Changelog
+
+Every change that users should know about adds one file to `changelog.d/`,
+named `<issue>.<type>.md` (types: `added`, `changed`, `deprecated`, `removed`,
+`fixed`, `security`). `make cl-check` enforces it, exactly as the `ci` workflow
+does. See `changelog.d/README.md`.
+
+### Supported Python versions
+
+The interpreter list is declared three times - `tox.ini` `env_list`, the
+`pyproject.toml` classifiers and the `ci.yml` test matrix. `tools/check_matrix.py`
+(run by `make test`) fails if they drift apart, so add a version to all three.
 
 ### Development rules and agreements
-Follow Python's principles [PEP 20 – The Zen of Python](https://peps.python.org/pep-0020/):
+
+Follow Python's principles [PEP 20 - The Zen of Python](https://peps.python.org/pep-0020/):
 - Simple is better than complex.
 - Explicit is better than implicit. And so on...
 
 Follow ["SOLID"](https://en.wikipedia.org/wiki/SOLID) principles:
 - Single responsibility principle.
-- Open–closed principle.
+- Open-closed principle.
 - Liskov substitution principle.
 - Interface segregation principle.
 - Dependency inversion principle.
 
 ### Branching model
+
 Based on "GitHub-Flow". Extends by release branches on demand. Rules:
-- `main` branch is default stable branch. It uses for releasing new stable distributions.
-- Use different `<feature>` branches for developing. Count of commits in feature branches and them messages are not limited.
-- Code in "feature" branches should be prepared and tested properly before merging. Running `tox` should pass successfully.
-- Merging branches is enabled in the same branch from it was born. Squash commits before merging. Make rebasing on target branch, merge with `--ff-only` strategy.
-- Merging code in `main` branch is an intention to release it. So, almost all commits in `main` branch should be tagged.
+- `main` branch is the default stable branch. It is used for releasing new stable distributions.
+- Use separate `<feature>` branches for developing. The number of commits in feature branches and their messages are not limited.
+- Code in feature branches should be prepared and tested properly before merging. `make check` should pass.
+- Merge a branch into the branch it was born from. Squash commits before merging, rebase on the target branch, merge with the `--ff-only` strategy.
+- Merging code into `main` is an intention to release it. So, almost all commits in `main` should be tagged.
 - Follow [PEP 440](https://peps.python.org/pep-0440/) principles for tagging commits.
-- Tags in `<major>.<minor>.<patch>` in `main` branch are placeholders for creating corresponded release branches.
-- Use release branches for maintaining several versions at the same time. Format of release branches is `release/<major>.<minor>`.
-- Tags on `main` branch should increase monotonic. It's forbidden to create tags in sequence like: `0.2.0` -> `0.2.1` -> `0.3.0` -> `0.3.1` -> `0.2.2`. Start a release branch `release/0.2` from tag `0.2.1` and implement required logic. Mark the commit in the release branch as `0.2.2` and release it.
-- Use `cherry-pick` mechanisms for transferring changes between `main` branch and supported release branches. So, make `cherry-pick` of `0.2.2` commit from `release/0.2` branch into `main` and deliver it as `0.3.2` for instance.
+- Tags in `<major>.<minor>.<patch>` form on `main` are placeholders for creating corresponding release branches.
+- Use release branches for maintaining several versions at the same time. The format of release branches is `release/<major>.<minor>`.
+- Tags on `main` should increase monotonically. It's forbidden to create tags in a sequence like: `0.2.0` -> `0.2.1` -> `0.3.0` -> `0.3.1` -> `0.2.2`. Start a release branch `release/0.2` from tag `0.2.1` and implement the required logic there. Mark the commit in the release branch as `0.2.2` and release it.
+- Use `cherry-pick` for transferring changes between `main` and supported release branches.
 
-Recap: Every time commits structure in the project should look as a tree.
+Recap: the commit structure of the project should always look like a tree.
 
-### Releasing new distributions flow
-1. Create a `feature` branch from `main` or release one.
-2. Make corresponding changes. Don't be afraid to run `tox -e format` and `tox` sometimes during development.
-3. Run `tox -e doc`.
-4. Examine generated documentation.
-5. Squash all commits into one and rebase your changes on the actual state of the target branch.
-6. Write what you have done in `CHANGELOG.md` file into the corresponding section. Don't forget to actualize the `VERSION` of these changes in `{python_name}/__init__.py` file.
-7. Examine diff before merging, clean it from accidentally committed garbage.
-8. Run `tox -e format` on ready for merging commit.
-9. Run `tox` of ready for merging commit. Ensure that the command passed successfully.
-10. Merge your `feature` branch into target one: `main` or one of `release`.
-11. Mark the commit by tag according to the version from `CHANGELOG.md` file.
-12. Prepare a distribution from the tag. Run `tox -e build`. Make final checks with generated archive. Ensure it is installed properly.
-13. Publish the archive in Test PyPI. Run `tox -e upload -- dist/{name}-<version>.tar.gz`. Ensure that the distribution is installed properly from Test PyPI. Prepare a temporary environment and run `pip install --extra-index-url=https://test.pypi.org/simple/ {name}`.
-14. Publish the archive in main PyPI. Run `export PYPI_REPOSITORY_ALIAS=pypi` for switching uploading to main PyPI and repeat uploading via `tox -e upload -- ...`. Ensure that the distribution is installed properly from PyPI. Prepare a temporary environment and run `pip install {name}`.
+### Releasing a new distribution
 
-Use this flow for releasing distributions from release branches.
+1. Create a feature branch from `main` or a release one.
+2. Make the changes, running `make format` and `make check` as you go.
+3. Add a news fragment under `changelog.d/`.
+4. Examine the diff before merging, clean it from accidentally committed garbage.
+5. Merge the feature branch into the target one: `main` or one of `release/*`.
+6. From a clean checkout of the target branch, run `make release VERSION=X.Y.Z`.
+   It verifies the version and the working tree, collates `changelog.d/` into
+   `CHANGELOG.md`, commits, tags `vX.Y.Z`, builds the distribution, installs the
+   built wheel into a throwaway virtualenv and runs `tools/smoke.py` against it,
+   then uploads it.
+7. Push the branch and the tag: `git push --follow-tags`.
+
+Rehearse the upload against the sandbox index with
+`make release VERSION=X.Y.Z PYPI=testpypi`, then install from it into a
+temporary environment:
+`pip install --extra-index-url=https://test.pypi.org/simple/ {name}`.
