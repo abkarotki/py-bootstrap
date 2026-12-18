@@ -91,7 +91,7 @@ class BaseFilesProcessor(BaseOperation):
         self, rel_path: "Path", dir_name: str
     ) -> bool:
         raise NotImplementedError(
-            f"{self.__class__}.check_directory_for_generating"
+            f"{self.__class__}.check_directory_for_processing"
         )
 
     def process_directory(self, rel_path: "Path", dir_name: str):

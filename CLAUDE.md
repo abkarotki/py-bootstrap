@@ -79,12 +79,12 @@ render `docs/reference/cli.md`.
 **Discovery via entry points.** Bootstraps are found through the `py_bootstrap_templates`
 setuptools entry-point group (`BaseBootstrapsOperation.find_bootstraps()`). Each contributing
 package points at a `...py_bootstrap.templates` module exposing `ENABLED_TEMPLATES` — a list
-of subdirectory names, each of which must contain `__entry_point__.py`. This project registers
+of subdirectory names, each of which must contain `__init__.py`. This project registers
 its own built-ins the same way (`py_bootstrap/templates/__init__.py`), so built-in, registered
 and third-party plugin bootstraps are indistinguishable to the tool. Import failures during
 discovery are logged and skipped, never raised.
 
-**A bootstrap's `__entry_point__.py`** must define module-level `DESCRIPTION` plus
+**A bootstrap's `__init__.py`** must define module-level `DESCRIPTION` plus
 `BuildOperation` and `ExportOperation` classes — `register` validates by string-searching the
 file for those two names. Subclass `DefaultBuildBootstrapOperation` to get the standard
 `--name`/`--description` options and the derived `python_name`/`upper_name`/`class_name`/`title`
@@ -106,7 +106,7 @@ placeholders; subclass `BaseBuildBootstrapOperation` directly for something besp
 - `{empty}` renders to `""` and exists so template files can produce dotfiles:
   `{empty}.gitignore.tmpl` -> `.gitignore`. A bare `.gitignore` in the bootstrap dir would be
   swallowed by this repo's own tooling.
-- `__entry_point__.py` is skipped by `build` but copied by `export`/`register`.
+- `__init__.py` is skipped by `build` but copied by `export`/`register`.
 
 ## Tests
 
@@ -115,7 +115,7 @@ placeholders; subclass `BaseBuildBootstrapOperation` directly for something besp
 broken ones: `test_missed_entry_point`, `test_wrong_entry_point`), while
 `tests/tst-register-bootstrap-source/` is a non-importable directory used as a `register`
 source. Tests exercise operations by constructing them and feeding a hand-built
-`argparse.Namespace` rather than by going through the CLI; `tests/scripts/test_bootstrap.py`
+`argparse.Namespace` rather than by going through the CLI; `tests/test_bootstrap.py`
 is the exception that drives `main()` end to end. Tests that write files create them under
 the CWD and clean up in `tearDown`.
 

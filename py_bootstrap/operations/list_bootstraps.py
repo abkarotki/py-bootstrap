@@ -3,36 +3,35 @@ __all__ = ("ListBootstrapsOperation",)
 import logging
 import typing as t
 
-from .base import BaseBootstrapsOperation
+from py_bootstrap.base import BaseCliOperation
+from py_bootstrap.cache import BootstrapsCache
 
 if t.TYPE_CHECKING:
     from argparse import ArgumentParser
-    from types import ModuleType
 
 
 logger = logging.getLogger(__name__)
 
 
-class ListBootstrapsOperation(BaseBootstrapsOperation):
-    cli_description = (
-        "Finds and prints the list of available bootstraps"
-        " with brief description."
-    )
+class ListBootstrapsOperation(BaseCliOperation):
+    cli_description = "Prints brief info for every found bootstrap"
 
     @classmethod
-    def prepare_cli_parser(cls, parser: "ArgumentParser", prefix: str = ""): ...
+    def prepare_cli_parser(cls, parser: "ArgumentParser"): ...
+
+    _cache: BootstrapsCache
 
     def run(self):
-        for name, entry_point_module in self.find_bootstraps():
-            self.process_bootstrap_entry_point(
-                name=name, module=entry_point_module
-            )
+        self._cache = BootstrapsCache.get_instance()
+        for domain in self._cache.get_domain_names():
+            try:
+                self.render_domain_bootstraps(domain=domain)
+            except Exception as err:
+                logger.warning(
+                    "%r. render %r domain info error: %r.", self, domain, err
+                )
 
-    def process_bootstrap_entry_point(self, name: str, module: "ModuleType"):
-        try:
-            print(f"{name}: {module.DESCRIPTION}")
-        except Exception as err:
-            logger.warning(
-                "%r. failed to print description for %r: %s.", self, name, err
-            )
-            return
+    def render_domain_bootstraps(self, domain: str):
+        print(f"{domain}:")
+        for descriptor in self._cache.get_descriptors(domain=domain):
+            print(f"    {descriptor.name}: {descriptor.description}")

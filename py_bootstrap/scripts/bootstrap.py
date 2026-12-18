@@ -1,17 +1,26 @@
 __all__ = ("main", "build_parser")
 
+import logging
 import typing as t
 
-from py_bootstrap.base.operations import BaseOperationsRunner
-from py_bootstrap.operations import BootstrapsDispatcher
+from py_bootstrap.base import BaseOperationsRunner
+from py_bootstrap.utils.log import get_logger_level_from_env
+
+from .operations import MainDispatcherOperation
 
 if t.TYPE_CHECKING:
     from argparse import ArgumentParser
 
 
+logging.basicConfig(
+    level=get_logger_level_from_env(),
+    format="β %(levelname)s %(message)s - %(name)s",
+)
+
+
 class BootstrapsRunner(BaseOperationsRunner):
     cli_prog = "bootstrap"
-    operation_cls = BootstrapsDispatcher
+    operation_cls = MainDispatcherOperation
 
 
 def build_parser() -> "ArgumentParser":

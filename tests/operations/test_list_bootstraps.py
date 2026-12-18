@@ -7,8 +7,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 import tests.tst_templates as tst_package
-from py_bootstrap.operations import base as base_module
-from py_bootstrap.operations.list_bootstraps import ListBootstrapsOperation
+from py_bootstrap.operations import ListBootstrapsOperation
 
 if t.TYPE_CHECKING:
     ...

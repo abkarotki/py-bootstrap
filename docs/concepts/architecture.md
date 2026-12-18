@@ -4,7 +4,7 @@
 
 A **bootstrap** is a directory with:
 
-- `__entry_point__.py` — a module exposing a `BuildOperation` (and, for built-ins,
+- `__init__.py` — a module exposing a `BuildOperation` (and, for built-ins,
   a descriptor) that declares the bootstrap's CLI options and computes template
   values;
 - content files — copied as-is, or, if named `*.tmpl`, rendered and written
@@ -46,7 +46,7 @@ writes into the destination:
 
 `GenerateFilesProcessor`
 : Same walk, but `*.tmpl` files are rendered against a **context** and written
-  without the suffix; the `__entry_point__.py` file is skipped. Used by `build`.
+  without the suffix; the `__init__.py` file is skipped. Used by `build`.
 
 ### Template context
 
@@ -70,7 +70,7 @@ their CLI options.
 Bootstraps are found through the `py_bootstrap_templates` setuptools entry-point
 group. Each contributing package points the entry point at its
 `...py_bootstrap.templates` module, which exposes an `ENABLED_TEMPLATES` list of
-directory names; each of those directories must contain `__entry_point__.py`.
+directory names; each of those directories must contain `__init__.py`.
 
 `py-bootstrap` registers its own built-ins the same way, so from the tool's
 perspective built-in, registered, and plugin-provided bootstraps are equivalent.

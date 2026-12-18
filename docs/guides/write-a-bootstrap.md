@@ -2,7 +2,7 @@
 
 A bootstrap is a directory containing:
 
-- `__entry_point__.py` — the entry point that drives generation for this bootstrap;
+- `__init__.py` — the entry point that drives generation for this bootstrap;
 - any files and directories that provide its content, static or templated.
 
 The `bootstrap` bootstrap scaffolds a new one for you:
@@ -22,7 +22,7 @@ demo-bootstrap
   `.tmpl` suffix. `demo-file.txt.tmpl` shows the placeholders the tool provides by
   default (see {doc}`../concepts/architecture`).
 
-Edit `__entry_point__.py` to declare the bootstrap's CLI options and to compute
+Edit `__init__.py` to declare the bootstrap's CLI options and to compute
 the values your templates consume.
 
 ## Try it

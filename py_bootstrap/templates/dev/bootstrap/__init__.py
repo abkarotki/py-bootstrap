@@ -7,26 +7,25 @@ import logging
 import typing as t
 
 from py_bootstrap.operations import (
+    BaseBuildBootstrapOperation,
     BaseExportBootstrapOperation,
-    DefaultBuildBootstrapOperation,
 )
 
 if t.TYPE_CHECKING:
     from argparse import ArgumentParser
 
 logger = logging.getLogger(__name__)
+DESCRIPTION = "Contains templates for generating Bootstraps"
 
-DESCRIPTION = "Provides operations for Bootstraps"
 
-
-class BuildOperation(DefaultBuildBootstrapOperation):
-    cli_description = "Generates a skeleton of a new Bootstrap"
+class BuildOperation(BaseBuildBootstrapOperation):
+    cli_description = "Generates a new Bootstrap skeleton"
     cli_argument_name_help = "Specifies name of the bootstrap"
     cli_argument_description_help = "Specifies description of the bootstrap"
 
     @classmethod
-    def prepare_cli_parser(cls, parser: "ArgumentParser", prefix: str = ""):
-        super().prepare_cli_parser(parser, prefix)
+    def prepare_cli_parser(cls, parser: "ArgumentParser"):
+        super().prepare_cli_parser(parser)
 
     def build_context(self) -> dict[str, str]:
         context = super().build_context()
@@ -34,4 +33,4 @@ class BuildOperation(DefaultBuildBootstrapOperation):
 
 
 class ExportOperation(BaseExportBootstrapOperation):
-    cli_description = "Exports a Bootstrap template files"
+    cli_description = "Exports Bootstrap template files"

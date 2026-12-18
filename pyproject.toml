@@ -24,7 +24,8 @@ dynamic = ["version"]
 dependencies = []
 
 [project.entry-points.py_bootstrap_templates]
-py_bootstrap = "py_bootstrap.templates"
+py = "py_bootstrap.templates.py"
+dev = "py_bootstrap.templates.dev"
 
 [project.urls]
 documentation = "https://ak-py-bootstrap.readthedocs.io/"

@@ -9,9 +9,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 import tests as tst_package
-from py_bootstrap.operations.register_bootstrap import (
-    RegisterBootstrapOperation,
-)
+from py_bootstrap.operations import RegisterBootstrapOperation
 
 if t.TYPE_CHECKING:
     ...

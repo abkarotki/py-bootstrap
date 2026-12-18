@@ -15,7 +15,6 @@ logger = logging.getLogger(__name__)
 
 class CopyFilesProcessor(BaseFilesProcessor):
     excluded_directories: list[str] = ["__pycache__", ".DS_Store"]
-    excluded_file_extensions: list[str] = [".pyc", ".pyd", ".pyo"]
 
     def check_directory_for_processing(
         self, rel_path: "Path", dir_name: str
@@ -33,11 +32,7 @@ class CopyFilesProcessor(BaseFilesProcessor):
             if excluded_dir in rel_path.as_posix():
                 return False
 
-        for file_extension in self.excluded_file_extensions:
-            if file_name.endswith(file_extension):
-                return False
-
-        return True
+        return file_name.endswith(".tmpl")
 
     def process_file(self, rel_path: "Path", file_name: str):
         source_path = self._source_path.joinpath(rel_path, file_name)

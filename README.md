@@ -157,7 +157,7 @@ Generating a skeleton of python package is similar.
 
 ### Preparing your own bootstraps
 Bootstrap is a directory of the following structure:
-- `__entry_point__.py` file. It's an entry point into every bootstrap. It provides logic for generating bootstraps.
+- `__init__.py` file. It's an entry point into every bootstrap. It provides logic for generating bootstraps.
 - any set of any files or directories that provide content for the bootstrap.
 
 There are two ways how to prepare a new custom bootstrap:
@@ -197,7 +197,7 @@ Call the following command:
 bootstrap export --dest=bs-application-copy application
 ```
 In `bs-application-copy` you can find:
-- original `__entry_point__.py` file.
+- original `__init__.py` file.
 - a set of static files and templates that provide content of `application` bootstrap.
 
 Please examine these files. That's the best way to understand bootstrapping functionality in details.

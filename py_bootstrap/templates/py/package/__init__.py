@@ -6,27 +6,27 @@ __all__ = (
 import logging
 import typing as t
 
+from py_bootstrap.cache import BootstrapDescriptor
 from py_bootstrap.operations import (
+    BaseBuildBootstrapOperation,
     BaseExportBootstrapOperation,
-    DefaultBuildBootstrapOperation,
 )
 
 if t.TYPE_CHECKING:
     from argparse import ArgumentParser
 
 logger = logging.getLogger(__name__)
+DESCRIPTION = "Contains templates for generating Python Packages"
 
-DESCRIPTION = "Provides operations for Python Packages"
 
-
-class BuildOperation(DefaultBuildBootstrapOperation):
-    cli_description = "Generates a skeleton of a new Python Package"
+class BuildOperation(BaseBuildBootstrapOperation):
+    cli_description = "Generates a new Python Package skeleton"
     cli_argument_name_help = "Specifies name of the package"
     cli_argument_description_help = "Specifies description of the package"
 
     @classmethod
-    def prepare_cli_parser(cls, parser: "ArgumentParser", prefix: str = ""):
-        super().prepare_cli_parser(parser, prefix)
+    def prepare_cli_parser(cls, parser: "ArgumentParser"):
+        super().prepare_cli_parser(parser)
         parser.add_argument(
             "--author",
             dest="author",
@@ -60,4 +60,4 @@ class BuildOperation(DefaultBuildBootstrapOperation):
 
 
 class ExportOperation(BaseExportBootstrapOperation):
-    cli_description = "Exports a Python Package's template files"
+    cli_description = "Exports Python Package's template files"

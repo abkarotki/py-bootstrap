@@ -5,9 +5,7 @@ import typing as t
 from pathlib import Path
 from unittest import TestCase
 
-from py_bootstrap.operations.register_bootstrap import (
-    RegisterBootstrapOperation,
-)
+import py_bootstrap.templates
 from py_bootstrap.scripts.bootstrap import main
 
 if t.TYPE_CHECKING:
@@ -109,7 +107,7 @@ class MainTestCase(TestCase):
         )
         assert "--dest DESTINATION_DIR" in output
         assert "Found bootstraps" in output
-        assert "{application,package,bootstrap}" in output
+        assert "{application,bootstrap,package}" in output
 
     def test_build_bootstrap_application_help(self):
         mock_stdout = io.StringIO()
@@ -479,12 +477,16 @@ class MainTestCase(TestCase):
         assert "-y, --yes-upload" in output
 
     def test_register_bootstrap(self):
+        templates_path = Path(py_bootstrap.templates.__file__).parent
+        destination_path = templates_path / "test-bootstrap"
+
         try:
             mock_stdout = io.StringIO()
             with contextlib.redirect_stdout(mock_stdout):
                 main(
                     cli_args=[
                         "register",
+                        "--domain=py_bootstrap",
                         "--name=test-bootstrap",
                         "--source=tests/tst-register-bootstrap-source",
                         "--yes-upload",
@@ -494,9 +496,6 @@ class MainTestCase(TestCase):
             output = mock_stdout.getvalue()
             assert not output
 
-            destination_path = (
-                RegisterBootstrapOperation.templates_path / "test-bootstrap"
-            )
             assert destination_path.is_dir()
             assert (destination_path / "__entry_point__.py").is_file()
             assert (destination_path / "some-file.txt").is_file()
@@ -507,6 +506,4 @@ class MainTestCase(TestCase):
                 destination_path / "{python_name}" / "generated-file.txt.tmpl"
             ).is_file()
         finally:
-            shutil.rmtree(
-                RegisterBootstrapOperation.templates_path / "test-bootstrap"
-            )
+            shutil.rmtree(destination_path)

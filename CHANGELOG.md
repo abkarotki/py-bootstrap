@@ -59,12 +59,12 @@
 
 ## [0.9.0] - 2025-11-02
 ### Changed
-- Move `name` and `description` CLI arguments processing from `BaseBuildBootstrapOperation` to `DefaultBuildBootstrapOperation`. See `py_bootstrap/operations/build_bootstrap.py` file for details.
+- Move `name` and `description` CLI arguments processing from `BaseBuildBootstrapOperation` to `DefaultBuildBootstrapOperation`. See `py_bootstrap/operations/_build_bootstrap.py` file for details.
 
 ## [0.8.0] - 2025-09-13
 ### Added
-- Add `tox.ini` to `application` bootstrap. See `py_bootstrap/templates/application/tox.ini` file for details.
-- Add `tox.ini` to `package` bootstrap. See `py_bootstrap/templates/package/tox.ini` file for details.
+- Add `tox.ini` to `application` bootstrap. See `py_bootstrap/templates/py/application` file for details.
+- Add `tox.ini` to `package` bootstrap. See `py_bootstrap/templates/py/package` file for details.
 
 ### Changed
 - `underscored_name` placeholder is replaced to `python_name` in all templates and corresponding builders. see `py_bootstrap/templates/` directory for details.
@@ -83,8 +83,8 @@
 ### Added
 - Actualize `README.md` file. Prepare `Using` and `For Development` sections.
 - Refactor implemented bootstraps for unification, fix small bugs and actualize help data. See `py_bootstrap/templates` directory for details.
-- Implement `bootstrap` template for developing bootstraps from scratches. See `py_bootstrap/templates/bootstrap/` directory for details.
-- Implement exporting bootstraps templates operation. See `py_bootstrap/operations/export_bootstrap.py` file for details.
+- Implement `bootstrap` template for developing bootstraps from scratches. See `py_bootstrap/templates/dev/bootstrap` directory for details.
+- Implement exporting bootstraps templates operation. See `py_bootstrap/operations/_export_bootstrap.py` file for details.
 
 ## [0.5.0] - 2025-06-23
 ### Added
