@@ -46,7 +46,7 @@ make test PY_ENV=py313
 ```
 
 `tox` exists *only* to run the suite across interpreters (`py313`, `py314`); every other
-task lives in the `Makefile`. ... and leCoverage has `fail_under = 95`.
+task lives in the `Makefile`. Coverage has `fail_under = 95`.
 
 Line length differs by tool on purpose: black formats at 80, flake8 allows 88.
 
@@ -121,6 +121,30 @@ the CWD and clean up in `tearDown`.
 
 mypy excludes `templates/` and `tst_templates/` (they contain intentionally invalid template
 syntax) and relaxes several error codes for `tests.*`.
+
+## Flows and agents (claude-kit >= 0.2.0)
+
+Changes follow the flows of `~/.claude/flows/README.md` with the agents
+`tester`, `coder`, `reviewer`, `servicer`; their rules for this repository
+are in `.claude/agents-local/`. Of this repository:
+
+- One area, the root: every brief and every call of an agent says
+  `Area: .`.
+- No design documents yet: `full` is not used until a design lives in
+  `docs/design/`; a new public API is talked through in plan mode and the
+  brief carries its decisions.
+- The routine targets of the kit (`pr`, `ci`, `merged`, `release`, `tag`) do
+  not exist yet; until they do the servicer has nothing to run.
+
+## Rules
+
+- Never commit, amend, push, open a pull request or tag on your own
+  initiative: show the summary and the proposed message and wait for the
+  approval of that commit. The user merges pull requests.
+- Commits and pull requests: a short title of what was done, a blank line,
+  then a body of a few sentences saying what was done, never empty (a
+  squashed pull request takes it as its message); lines within 72 columns;
+  no rationale.
 
 ## Notes
 
