@@ -1,0 +1,25 @@
+{
+  "model": "opusplan",
+  "permissions": {
+    "allow": [
+      "Bash(make)",
+      "Bash(make help)",
+      "Bash(make check)",
+      "Bash(make cs)",
+      "Bash(make ann)",
+      "Bash(make test *)",
+      "Bash(make lint)",
+      "Bash(make test)",
+      "Bash(make coverage)",
+      "Bash(make wheel-test)",
+      "Bash(make format)",
+      "Bash(make doc)",
+      "Bash(make cl-check)",
+      "Bash(make cl-preview *)",
+      "Bash(make ci)",
+      "Bash(make ci *)",
+      "Bash(make merged)",
+      "Bash(~/.claude/bin/fingerprint *)"
+    ]
+  }
+}
