@@ -6,7 +6,7 @@
 - Test rules of step 4 and of the mode of the tests:
   `.claude/agents-local/tester.md`; a test that leaves files behind, a test
   that goes through the CLI where an operation can be driven directly.
-- Checks: `make cs`, `make ann`, `make test PY_ENV=py313`.
+- Checks: `make lint`, `make coverage`.
 - A class of the change whose members are out of the order of `coder.md` is
   a finding (code that was not touched is not). Nothing in `make cs`
   checks it: the reviewer is the check.

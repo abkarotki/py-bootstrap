@@ -39,24 +39,18 @@ section built from the fragments, inserted just after the
 `<!-- towncrier release notes start -->` marker - and `git rm`s the consumed
 fragments.
 
-`make cut-tag VERSION=0.10.0` bundles this with the commit and the tag. The full release flow, including release
-candidates, is in
-[configure-github-actions.md](configure-github-actions.md) step 7.
-
-`make cut-tag` runs `tools/check_version.py` first, so a version that is not
-PEP 440, or whose tag already exists locally or on the remote, is rejected
-before `CHANGELOG.md` is touched.
+`make release VERSION=0.10.0` does this on the branch `release-0.10.0`, together with the
+version in `pyproject.toml`; the pull request of that branch carries both. The full
+release flow is in [configure-github-actions.md](configure-github-actions.md).
 
 ## Release candidates
 
-Run `make cl-build VERSION=0.10.0` **once**, when cutting `v0.10.0rc1`. The
-`## [0.10.0]` section is written then and reused as-is for `rc2`, `rc3` and the
-final `v0.10.0` tag (`render_changelog_section.py` maps any pre-release tag back
-to its `X.Y.Z` section). Only add more fragments if new changes land between rcs.
+Release candidates are not supported by the current flow: `make release` takes
+`X.Y.Z` only.
 
 ## Notes
 
 * Always pass `--version` explicitly. `towncrier` has no `package` configured, so
-  it cannot infer the version (by design - the version comes from git tags).
+  it cannot infer the version (by design - the version is passed by `make release`).
 * `changelog.d/README.md` is excluded via `ignore = ["README.md"]` in
   `pyproject.toml`.

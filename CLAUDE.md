@@ -21,42 +21,37 @@ project skeletons from *bootstraps* (templates). Python >= 3.13 only. Package di
 
 ## Commands
 
-Everything goes through `make` (run `make` alone for the target list). Each target
-installs only the PEP 735 dependency group it needs into a single `.venv` and stamps it
-in `.venv/.stamps/`, so re-runs are free.
+Everything goes through `make` (run `make` alone for the target list); uv provides the
+environments and interpreters (`.python-version` is 3.13).
 
 ```bash
-make deps          # install the `dev` group + editable install
-make format        # isort + black (write)
-make cs            # isort/black --check + flake8
-make ann           # mypy
-make test          # tox: full suite under coverage on py313 and py314
-make check         # everything the `ci` workflow runs, same targets
-make doc           # sphinx-apidoc into docs/modules/ then sphinx-build into docs/build/
+make check         # what CI runs: lint, coverage, wheel-test, doc, cl-check
+make lint          # black --check, isort --check, flake8, mypy
+make test          # unittest on the working tree (quick; not in check)
+make coverage      # the same under coverage; fails below 95%
+make wheel-test    # unittest on the built wheel, PYTHONS="3.13 3.14 3.15"
+make format        # isort, black
+make doc           # apidoc, then Sphinx; warnings are errors
 ```
 
-Narrower test runs (the suite is stdlib `unittest`, no pytest):
+One test: `uv run python -m unittest tests.operations.test_build_bootstrap.DefaultBuildBootstrapOperationTestCase.test_run`.
+The wheel on one interpreter: `make wheel-test PYTHONS=3.14`.
 
-```bash
-make test PY_ENV=py313
-```
-
-```bash
-.venv/bin/python -m unittest tests.operations.test_build_bootstrap.DefaultBuildBootstrapOperationTestCase.test_run
-```
-
-`tox` exists *only* to run the suite across interpreters (`py313`, `py314`); every other
-task lives in the `Makefile`. Coverage has `fail_under = 95`.
+The supported interpreters are listed in three places with nothing linking them: `PYTHONS` in
+the Makefile, the classifiers in `pyproject.toml` and the `wheel` matrix in
+`.github/workflows/ci.yml`. Change them together; the first is the default
+(`.python-version`).
 
 Line length differs by tool on purpose: black formats at 80, flake8 allows 88.
 
 ## Changelog fragments are mandatory
 
 Every PR must add one file to `changelog.d/` named `<issue>.<type>.md`, or `+<slug>.<type>.md`
-when there is no issue number (types: `added`/`changed`/`deprecated`/`removed`/`fixed`/`security`).
-CI enforces this; `make cl-check` mirrors it. Version numbers come from `setuptools-scm`
-tags, never from a file. Releases: `make release VERSION=X.Y.Z` publishes to the real
-PyPI — pass `PYPI=testpypi` to rehearse; it refuses to run on a dirty tree.
+when there is no issue number (types: `added`/`changed`/`deprecated`/`removed`/`fixed`/`security`,
+and `misc` for an internal change, which may be empty and never reaches `CHANGELOG.md`).
+CI enforces this; `make cl-check` mirrors it. The version is in `pyproject.toml` alone;
+`make release VERSION=X.Y.Z` sets it. A tag `vX.Y.Z` publishes (see the routine targets in the
+section on flows).
 
 ## Architecture
 
@@ -133,8 +128,10 @@ are in `.claude/agents-local/`. Of this repository:
 - No design documents yet: `full` is not used until a design lives in
   `docs/design/`; a new public API is talked through in plan mode and the
   brief carries its decisions.
-- The routine targets of the kit (`pr`, `ci`, `merged`, `release`, `tag`) do
-  not exist yet; until they do the servicer has nothing to run.
+- The routine goes by the targets of the section "Routine" of the Makefile
+  (`scripts/`): `make pr`, `make ci`, `make merged`, `make release`,
+  `make tag`. A tag publishes to TestPyPI, then to PyPI after the approval of
+  the environment `pypi` on GitHub: only on the user's approval of the tag.
 
 ## Rules
 

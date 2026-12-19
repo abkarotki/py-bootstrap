@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# release <X.Y.Z>: the branch release-X.Y.Z from the current main, the
+# version set, the changelog collated; prints the section of the release.
+# scripts/pr commits it.
+source "$(dirname "$0")/lib.sh"
+[ $# -eq 1 ] || die "usage: release <X.Y.Z>"
+version=$1
+[ "$(git branch --show-current)" = main ] || die "$name: not on main"
+git diff --quiet HEAD || die "$name: local changes"
+net git pull -q --ff-only
+git switch -q -c "release-$version"
+uv version -q "$version"
+make -s cl-build VERSION="$version" > /dev/null
+git add pyproject.toml uv.lock  # towncrier stages its own
+awk -v head="## [$version]" '/^## \[/ {p = index($0, head) == 1} p' CHANGELOG.md

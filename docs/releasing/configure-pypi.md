@@ -1,15 +1,6 @@
 # Configure PyPI and TestPyPI
 
-```{admonition} Not implemented
-:class: important
-
-Trusted Publishing needs a GitHub Actions workflow to authenticate, and
-`release.yml` was removed on 2026-09-07. Uploads currently go through
-`make dist-upload`, which uses `twine` and an index alias from your `~/.pypirc`.
-Set that up first; everything below applies once release automation returns.
-```
-
-A `release` workflow would upload with **Trusted Publishing** (OIDC). GitHub
+The `release` workflow uploads with **Trusted Publishing** (OIDC). GitHub
 Actions proves its identity to PyPI and receives a short-lived, project-scoped
 upload token at publish time. Nothing is stored in the repo, there is no secret
 to rotate, and nothing to leak.
@@ -25,12 +16,12 @@ with separate accounts, and each needs its own trusted-publisher entry).
 * The project already exists on PyPI as **`ak-py-bootstrap`** (it does). If it did
   not, use the *pending publisher* form instead - see the note at the end.
 * Decide the two GitHub *environment* names the workflow will use. They must
-  match `release.yml` exactly, once it exists:
+  match `release.yml` exactly:
 
   | Index    | GitHub environment | Uploaded by job     |
   | -------- | ------------------ | ------------------- |
-  | PyPI     | `pypi`            | `publish-pypi`      |
-  | TestPyPI | `testpypi`        | `publish-testpypi`  |
+  | PyPI     | `pypi`            | `pypi`              |
+  | TestPyPI | `testpypi`        | `testpypi`          |
 
 ---
 
@@ -43,7 +34,7 @@ with separate accounts, and each needs its own trusted-publisher entry).
 
    | Field               | Value              |
    | ------------------- | ------------------ |
-   | Owner               | `ABKorotky`        |
+   | Owner               | `abkarotki`        |
    | Repository name     | `py-bootstrap`     |
    | Workflow name       | `release.yml`      |
    | Environment name    | `pypi`             |
@@ -59,7 +50,7 @@ Same steps on <https://test.pypi.org>, project settings ->
 
 | Field            | Value           |
 | ---------------- | --------------- |
-| Owner            | `ABKorotky`     |
+| Owner            | `abkarotki`     |
 | Repository name  | `py-bootstrap`  |
 | Workflow name    | `release.yml`   |
 | Environment name | `testpypi`      |
@@ -74,12 +65,12 @@ the pending entry into a normal trusted publisher.
 ## 3. Verify
 
 * PyPI/TestPyPI -> project -> **Manage -> Publishing** lists a GitHub publisher
-  with owner `ABKorotky`, repo `py-bootstrap`, workflow `release.yml`, and the
+  with owner `abkarotki`, repo `py-bootstrap`, workflow `release.yml`, and the
   right environment.
 * Run the workflow manually against `main` (see
-  [configure-github-actions.md](configure-github-actions.md) step 6). A green
-  `publish-testpypi` job and a new dev version on
-  <https://test.pypi.org/project/ak-py-bootstrap/> confirm the whole path works.
+  [configure-github-actions.md](configure-github-actions.md)). A green `testpypi`
+  job and a new dev version on <https://test.pypi.org/project/ak-py-bootstrap/>
+  confirm the whole path works.
 
 ---
 
@@ -102,11 +93,11 @@ the pending entry into a normal trusted publisher.
 
 * **Filenames are immutable and forever.** You cannot re-upload `0.10.0` to an
   index even after deleting it. Never publish a `.dev` build to real PyPI - the
-  `check-version` job blocks it.
+  `pypi` job runs on a tag only.
 * **Pre-releases are safe on real PyPI.** `pip install ak-py-bootstrap` ignores
   `0.10.0rc1`; only `pip install --pre` or an exact pin picks it up. That is the
   staging mechanism - not TestPyPI.
 * **TestPyPI is a sandbox for the pipeline**, not a staging mirror. It is pruned
   periodically and its dependency resolution differs from PyPI. Use it to prove
   the publish path (via manual `workflow_dispatch` runs), not to validate the
-  package contents - the `test-wheel` job does that.
+  package contents - the `build` and `testpypi-check` jobs do that.

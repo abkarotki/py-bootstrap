@@ -1,0 +1,111 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the tag is checked against origin/main
+      - uses: astral-sh/setup-uv@v10.3.2  # no floating major tags since v8
+      - name: Check the tag
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(uv version --short)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME, the version $version"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"
+            exit 1
+          fi
+      - name: Version the rehearsal
+        if: github.ref_type != 'tag'
+        run: |
+          release=$(uv version --short | sed 's/\.dev[0-9]*$//')
+          uv version --frozen "$release.dev$GITHUB_RUN_NUMBER"
+      - id: version
+        run: echo "version=$(uv version --short)" >> "$GITHUB_OUTPUT"
+      - run: make wheel-test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  testpypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/ak-py-bootstrap
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      # pinned by commit: this action holds the publishing identity
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  testpypi-check:
+    needs: [build, testpypi]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2  # no floating major tags since v8
+      # the index serves a file just published in a while
+      - name: The wheel of TestPyPI, the one built
+        run: |
+          for attempt in $(seq 72); do
+            uvx --quiet --python 3.14 pip download --quiet --no-deps --only-binary :all: \
+              --index-url https://test.pypi.org/simple/ --dest "$RUNNER_TEMP/index" \
+              "ak-py-bootstrap==${{ needs.build.outputs.version }}" && break
+            [ "$attempt" -lt 72 ] || exit 1
+            sleep 10
+          done
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Compare the wheel with the build
+        run: |
+          wheel=$(echo "$RUNNER_TEMP"/index/*.whl)
+          cmp "$wheel" "dist/${wheel##*/}"
+          echo "WHEEL=$wheel" >> "$GITHUB_ENV"
+      - run: make installed-test WHEEL="$WHEEL"
+
+  pypi:
+    needs: testpypi-check
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/ak-py-bootstrap
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      # pinned by commit: this action holds the publishing identity
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3

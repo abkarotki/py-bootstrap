@@ -13,8 +13,8 @@ project = "Py Bootstrap"
 author = "Aliaksandr Karotki"
 copyright = f"2025, {author}"
 
-# Derived from the installed distribution (setuptools-scm resolves it from the
-# latest git tag). `release` is the full version, `version` the short X.Y.
+# Derived from the installed distribution (the version of `pyproject.toml`).
+# `release` is the full version, `version` the short X.Y.
 release = _dist_version("ak-py-bootstrap")
 version = ".".join(release.split(".")[:2])
 

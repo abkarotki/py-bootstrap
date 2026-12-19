@@ -1,14 +1,10 @@
 name: ci
 
-# Runs on PRs into main / release/*, on pushes to those branches, and for the
-# merge queue (so it gates queued PRs).
-#
-# This workflow is `make check`, split across jobs so the legs run in parallel.
-# Every check is a `make` target invoked exactly as it is locally - there is no
+# Every check is a `make` target invoked exactly as it is locally: there is no
 # check that CI enforces and `make check` does not, and none the other way
-# round. `tox` owns only the interpreter matrix, so the test job pins one
-# interpreter per leg and hands `make` the matching env rather than letting tox
-# discover interpreters itself.
+# round. The wheel job runs the tests on the built wheel, once per supported
+# interpreter (`PYTHONS` in the Makefile, the classifiers in pyproject.toml and
+# the matrix below go together).
 
 on:
   pull_request:
@@ -30,55 +26,38 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Style, annotations, the docs build and the changelog fragment. All
-  # single-interpreter, so they share one matrix over `make` targets.
   checks:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        target: [cs, ann, doc, cl-check]
+        target: [lint, coverage, doc, cl-check]
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0        # setuptools-scm (doc) and cl-check need history + tags
-      - uses: actions/setup-python@v7
+          fetch-depth: 0  # cl-check compares the branch with origin/main
+      - uses: astral-sh/setup-uv@v10.3.2  # no floating major tags since v8
+      - run: make ${{ matrix.target }}
+      # Reporting only: the coverage gate is `fail_under` in pyproject.toml,
+      # which `make coverage` already enforced. A Codecov outage must not turn
+      # the build red, hence fail_ci_if_error: false.
+      - name: Coverage report
+        if: matrix.target == 'coverage'
+        run: uv run coverage xml
+      - uses: codecov/codecov-action@v7
+        if: matrix.target == 'coverage'
         with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      # The Makefile defaults PYTHON to python3.13; setup-python already put the
-      # interpreter we want first on PATH, so point it there instead.
-      - run: make ${{ matrix.target }} PYTHON=python
+          files: ./coverage.xml
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
 
-  # The suite, once per supported interpreter. Each leg installs only its own
-  # interpreter, so tox never has to find a second one.
-  test:
+  wheel:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - python: "3.13"
-            toxenv: py313
-          - python: "3.14"
-            toxenv: py314
+        python: ["3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0        # setuptools-scm needs full history + tags
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python }}
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - run: make test PY_ENV=${{ matrix.toxenv }} PYTHON=python
-      # Reporting only - the coverage gate is `fail_under` in pyproject.toml,
-      # which `make test` already enforced above. A Codecov outage must not
-      # turn the build red, hence fail_ci_if_error: false.
-      - uses: codecov/codecov-action@v7
-        with:
-          files: ./coverage.xml
-          flags: ${{ matrix.toxenv }}
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
+      - uses: astral-sh/setup-uv@v10.3.2  # no floating major tags since v8
+      - run: make wheel-test PYTHONS=${{ matrix.python }}

@@ -1,169 +1,154 @@
-# Development maintaining entrypoint:
-#
-#   make              show the target list
-#   make check        cs + ann + test + cl-check
-#   make release VERSION=0.10.0
-
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 .DELETE_ON_ERROR:
 
-# requires-python = ">=3.13"; `python3` is often older, so be explicit.
-PYTHON ?= python3.13
-VENV   ?= .venv
-BIN    := $(VENV)/bin
-PY     := $(BIN)/python
-STAMPS := $(VENV)/.stamps
-
-# Release: index alias from ~/.pypirc, and what dist-upload sends.
-# Defaults to the real index - `PYPI=testpypi` for a rehearsal.
-PYPI ?= pypi
-DIST ?= dist/*
-
-PKG := py_bootstrap
-SRC := $(PKG) tests tools
+SRC := py_bootstrap tests
 DOC_OUT := docs/build
 
-# $(call group,NAME) -> the stamp file standing for "group NAME is installed"
-group = $(STAMPS)/group-$(1)
+PYTHONS ?= 3.13 3.14 3.15
+
+AGAINST ?= origin/main
+
+# Where `doc-serve` listens. The default is every interface, so the docs built
+# on a headless dev server open in a browser elsewhere; DOC_HOST=127.0.0.1
+# keeps them to this machine.
+DOC_HOST ?= 0.0.0.0
+DOC_PORT ?= 8000
 
 
-##@ Environment
+##@ Checks
 
-$(PY):
-	$(PYTHON) -m venv $(VENV)
-	$(PY) -m pip install --quiet --upgrade pip
+.PHONY: check
+check: lint coverage wheel-test doc cl-check  ## Every check: lint, coverage, wheel-test, doc, cl-check
 
-# Needs pip >= 25.1 for PEP 735 --group. Re-runs whenever pyproject.toml changes.
-$(STAMPS)/group-%: pyproject.toml | $(PY)
-	@mkdir -p $(@D)
-	$(PY) -m pip install --quiet --group $*
-	@touch $@
+.PHONY: lint
+lint:  ## black --check, isort --check, flake8, mypy
+	uv run black --check --diff $(SRC)
+	uv run isort --check-only --diff $(SRC)
+	uv run flake8 $(SRC)
+	uv run mypy $(SRC)
 
-# The package itself, for tasks that import it.
-$(STAMPS)/editable: pyproject.toml | $(PY)
-	@mkdir -p $(@D)
-	$(PY) -m pip install --quiet --editable .
-	@touch $@
+.PHONY: test
+test:  ## unittest on the working tree (quick; `check` runs it under `coverage`)
+	uv run python -m unittest discover -s tests -t .
 
-.PHONY: deps
-deps: $(call group,dev) $(STAMPS)/editable  ## Install every dev dependency into $(VENV)
+.PHONY: coverage
+coverage:  ## unittest on the working tree under coverage; fails below 95%
+	uv run coverage run -m unittest discover -s tests -t .
+	uv run coverage report
+
+.PHONY: wheel-test
+wheel-test: all  ## unittest on the built wheel, once per interpreter in PYTHONS
+	@$(MAKE) --no-print-directory installed-test WHEEL="$$(echo dist/*.whl)"
+
+# The tests of tests/ on WHEEL, outside the checkout, once per interpreter in
+# PYTHONS: for `wheel-test` and for the release workflow, on the files it has
+# just published.
+.PHONY: installed-test
+installed-test:
+	@test -n "$(WHEEL)" || { echo "WHEEL=path/to.whl is required"; exit 1; }
+	@for py in $(PYTHONS); do \
+		echo "== $(notdir $(WHEEL)) on Python $$py"; \
+		tmp=$$(mktemp -d); \
+		trap 'rm -rf "$$tmp"' EXIT; \
+		uv venv --quiet --python $$py "$$tmp/venv"; \
+		uv pip install --quiet --python "$$tmp/venv/bin/python" "$(WHEEL)"; \
+		cp -r tests "$$tmp/"; \
+		(cd "$$tmp" && venv/bin/python -m unittest discover -s tests -t .); \
+		rm -rf "$$tmp"; \
+	done
 
 
-##@ Code quality
+##@ Code
 
 .PHONY: format
-format: $(call group,format)  ## Format code with isort and black
-	$(BIN)/isort $(SRC)
-	$(BIN)/black $(SRC)
-
-.PHONY: cs
-cs: $(call group,cs)  ## Check code style (isort, black, flake8)
-	$(BIN)/isort --check-only --diff $(SRC)
-	$(BIN)/black --check --diff $(SRC)
-	$(BIN)/flake8 $(SRC)
-
-.PHONY: ann
-ann: $(call group,ann)  ## Check type annotations with mypy
-	$(BIN)/mypy $(SRC)
-
-# tox owns the test suite: it builds the package and runs it on every supported
-# interpreter, which a single shared virtualenv cannot do. Which interpreters
-# those are is declared in tox.ini, pyproject.toml and ci.yml with nothing
-# linking them, so confirm they still agree before trusting what the run covered.
-.PHONY: test
-test: $(call group,tox)  ## Check the supported-Python list, then run the suite on every supported interpreter
-	$(PY) tools/check_matrix.py
-	$(PY) -m tox $(if $(PY_ENV),-e $(PY_ENV),)
-
-# The `ci` workflow runs exactly these targets, one per job. Keep the two in
-# step: a check worth enforcing on GitHub is worth failing locally first.
-.PHONY: check
-check: cs ann doc test cl-check  ## Run every check the `ci` workflow runs
+format:  ## Format code with isort and black
+	uv run isort $(SRC)
+	uv run black $(SRC)
 
 
 ##@ Documentation
 
-# docs/modules/ is gitignored and regenerated. Read the Docs runs this target
-# too, with VENV pointed at its own environment, so the flags live in one place.
 .PHONY: apidoc
-apidoc: $(call group,doc)  ## Regenerate the API reference stubs in docs/modules/
+apidoc:  ## Regenerate the API reference stubs in docs/modules/
 	rm -rf docs/modules
-	$(BIN)/sphinx-apidoc --separate --force --no-toc --module-first --ext-viewcode \
-		--output-dir=docs/modules $(PKG)
+	uv run --group doc sphinx-apidoc --separate --force --no-toc --module-first \
+		--ext-viewcode --output-dir=docs/modules py_bootstrap
 
 .PHONY: doc
-doc: apidoc $(STAMPS)/editable  ## Build the HTML documentation
+doc: apidoc  ## Build the HTML documentation into docs/build/, warnings are errors
 	rm -rf $(DOC_OUT)
-	$(BIN)/sphinx-build -b html --keep-going docs $(DOC_OUT)
+	uv run --group doc sphinx-build -j 1 -b html -W --keep-going -q docs $(DOC_OUT)
+
+.PHONY: doc-serve
+doc-serve: doc  ## Build the documentation and serve it over HTTP [DOC_HOST=0.0.0.0 DOC_PORT=8000]
+	@echo "Serving $(DOC_OUT) on http://$(DOC_HOST):$(DOC_PORT)/ (Ctrl+C to stop)"
+	uv run python -m http.server $(DOC_PORT) --bind $(DOC_HOST) --directory $(DOC_OUT)
+
+
+##@ Build
+
+.PHONY: all
+all:  ## Build the sdist and the wheel into dist/
+	rm -rf dist
+	uv build --quiet
 
 
 ##@ Changelog
 
 .PHONY: cl-check
-cl-check: $(call group,changelog)  ## Fail if the branch adds no news fragment
-	$(BIN)/towncrier check --compare-with $(if $(AGAINST),$(AGAINST),origin/main)
+cl-check:  ## Fail if the branch adds no news fragment [AGAINST=origin/main]
+	uv run --group changelog towncrier check --compare-with $(AGAINST)
 
 .PHONY: cl-preview
-cl-preview: $(call group,changelog)  ## Preview the collated changelog [VERSION=X.Y.Z]
-	$(BIN)/towncrier build --draft --version $(if $(VERSION),$(VERSION),UNRELEASED)
-
+cl-preview:  ## Preview the collated changelog [VERSION=X.Y.Z]
+	uv run --group changelog towncrier build --draft --version $(or $(VERSION),UNRELEASED)
 
 .PHONY: cl-build
-cl-build: require-version $(call group,changelog)  ## Collate changelog.d/ into CHANGELOG.md (VERSION=X.Y.Z)
-	$(BIN)/towncrier build --version $(VERSION) --yes
+cl-build:  ## Collate changelog.d/ into CHANGELOG.md (VERSION=X.Y.Z)
+	@test -n "$(VERSION)" || { echo "VERSION=X.Y.Z is required"; exit 1; }
+	uv run --group changelog towncrier build --version $(VERSION) --yes
 
 
-##@ Release
+##@ Routine (GitHub; the servicer's, see scripts/)
 
-.PHONY: cut-tag
-cut-tag: $(call group,changelog)  ## Verify, write the CHANGELOG section, commit and tag (VERSION=X.Y.Z)
-	$(PY) tools/check_version.py $(VERSION)
-	$(PY) tools/check_no_diff.py
-	$(BIN)/towncrier build --version $(VERSION) --yes
-	git add CHANGELOG.md changelog.d
-	git commit --message "Prepare $(VERSION) version"
-	git tag v$(VERSION)
+.PHONY: pr
+pr:  ## Commit the index with MSG on BRANCH (when on main), check, push, open the PR
+	@test -n "$(MSG)" || { echo "MSG=<message file> is required"; exit 1; }
+	scripts/pr "$(MSG)" $(BRANCH)
 
-# Also usable on its own: check out an old tag and rebuild that version.
-.PHONY: dist-build
-dist-build: $(call group,dist)  ## Build the distribution and check it installs
-	$(PY) tools/check_no_diff.py
-	rm -rf dist
-	$(PY) -m build
-	rm -rf build
-	$(PY) tools/smoke.py
+.PHONY: ci
+ci:  ## Wait for the checks of the branch's PR, or of the release run of REF=vX.Y.Z
+	scripts/ci $(REF)
 
-.PHONY: dist-upload
-dist-upload: $(call group,dist)  ## Upload DIST (default dist/*) to PYPI (default $(PYPI))
-	$(BIN)/twine check --strict $(DIST)
-	$(BIN)/twine upload --repository=$(PYPI) --verbose $(DIST)
+.PHONY: merged
+merged:  ## Once the branch's PR is merged: main pulled, the branch deleted
+	scripts/merged
 
-# Prerequisites run left to right and stop at the first failure. Do not add -j.
 .PHONY: release
-release: cut-tag dist-build dist-upload  ## Cut the tag, build, upload (VERSION=X.Y.Z [PYPI=testpypi])
+release:  ## Branch release-VERSION from main: version set, changelog collated
+	@test -n "$(VERSION)" || { echo "VERSION=X.Y.Z is required"; exit 1; }
+	scripts/release $(VERSION)
+
+.PHONY: tag
+tag:  ## Tag vVERSION on the merged release (publishes: on approval only)
+	@test -n "$(VERSION)" || { echo "VERSION=X.Y.Z is required"; exit 1; }
+	scripts/tag $(VERSION)
 
 
 ##@ Housekeeping
 
 .PHONY: clean
-clean:  ## Remove build, test and doc artefacts (keeps every virtualenv)
-	rm -rf build dist docs/modules $(DOC_OUT) htmlcov .coverage coverage.xml .mypy_cache
+clean:  ## Remove build artefacts and caches (keeps the virtualenv)
+	rm -rf build dist docs/modules $(DOC_OUT) .mypy_cache .coverage htmlcov
 	find . -name '__pycache__' -type d -prune -exec rm -rf {} +
 
-.PHONY: venvclean
-venvclean: clean  ## Also remove the virtualenvs ($(VENV) and .tox/)
-	rm -rf $(VENV) .tox
-
-# Targets are listed in definition order, not sorted: the sections below read as
-# the order you actually use them in. `##@ Name` starts a section, `## text`
-# after a target's prerequisites documents it.
 .PHONY: help
 help:  ## Show this help
 	@echo "py-bootstrap - make targets:"
 	@awk 'BEGIN {FS = ":.*## "} \
 		/^##@ / {printf "\n%s\n", substr($$0, 5); next} \
-		/^[a-z][a-zA-Z0-9_-]*:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+		/^[a-z][a-zA-Z0-9_-]*:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 	@echo
-	@echo "Variables: VERSION, MESSAGE, PYPI, DIST, AGAINST, PYTHON, VENV"
+	@echo "Variables: PYTHONS, AGAINST, VERSION, MSG, BRANCH, REF, DOC_HOST, DOC_PORT"

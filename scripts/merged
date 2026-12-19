@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# merged: once the pull request of the current branch is merged, main
+# pulled, the branch deleted; nothing on main.
+source "$(dirname "$0")/lib.sh"
+branch=$(git branch --show-current)
+[ "$branch" != main ] || exit 0
+merge=$(finish_branch)
+echo "$name: $branch merged, main at ${merge:0:7}"
