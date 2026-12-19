@@ -2,6 +2,13 @@
 
 <!-- towncrier release notes start -->
 
+## [0.11.0] - 2026-12-19
+### Added
+- Add the Claude Code project layer: `.claude/` settings and per-agent rules, and the flows and rules sections of `CLAUDE.md`.
+
+### Changed
+- The project builds with uv and `uv_build` and follows the claude-kit template: a static version in `pyproject.toml`, `make wheel-test` on the built wheel for Python 3.13, 3.14 and 3.15, the routine targets `release`, `pr`, `ci`, `merged` and `tag`, and a tag-driven `release` workflow (TestPyPI, then PyPI). tox, setuptools-scm and `tools/` are gone.
+
 ## [0.9.5] - 2026-09-07
 ### Changed
 - Changed the README installation instructions to `pip install ak-py-bootstrap`. The package is now published on production PyPI, so the TestPyPI index URL is no longer needed.
