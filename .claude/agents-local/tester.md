@@ -30,6 +30,9 @@ Besides the rules of the Python libraries of the kit
   `tearDown`, whatever the outcome.
 - Building the parser imports every bootstrap: a test of the parser leaves
   no side effect behind.
-- Targets: `make test PY_ENV=py313`; one test
-  `.venv/bin/python -m unittest tests.<path>.test_<module>.<Case>.<test>`.
+- Targets: `make test`; one test
+  `uv run python -m unittest tests.<path>.test_<module>.<Case>.<test>`.
   Coverage stays at or above 95%.
+- The tests run on the built wheel outside the repository root (`make
+  wheel-test`): import the package by name, read no file by a path from the
+  repository; a fixture a test needs sits in `tests/`.

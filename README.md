@@ -290,45 +290,26 @@ git clone https://github.com/ABKorotky/py-bootstrap.git
 cd py_bootstrap
 ```
 
-### Prepare a virtual environment for developing
-Run the following commands:
-```bash
-python3.13 -m venv .venv
-source .venv/bin/activate
-pip install --upgrade pip
-pip install -e . --group dev
-```
-Dev tooling is declared as [PEP 735](https://peps.python.org/pep-0735/) dependency
-groups in `pyproject.toml` (`test`, `format`, `cs`, `ann`, `doc`, `changelog`,
-`scm`, `dist`, `release`, and the umbrella `dev`). The tool has no runtime
+### Prepare the environment for developing
+Install [uv](https://docs.astral.sh/uv/) (>= 0.13.5); it provides the environment and the
+interpreters. Then `make` lists the targets, and the first `uv run` of a target installs
+what it needs. Dev tooling is declared as [PEP 735](https://peps.python.org/pep-0735/)
+dependency groups in `pyproject.toml` (`dev`, `changelog`, `doc`). The tool has no runtime
 dependencies.
 
 ### Using make in development
-Development and release tasks run through `make`. Each target installs the
-dependency group it needs into a single `.venv` on demand, so the toolchain is
-provisioned lazily rather than duplicated per task:
-- `deps`. Installs every dev dependency into `.venv`.
-- `cs`. Code Style. Checks project's code style using `isort`, `black` and `flake8` tools.
-- `ann`. Annotation. Checks types annotations in the project using `mypy` tool.
-- `test`. Unit Tests with Coverage. Checks that `tox.ini`, the `pyproject.toml` classifiers and the `ci.yml` matrix agree on the supported interpreters, then runs the suite on each of them via `tox`. `make test PY_ENV=py313` runs just one.
-- `check`. Runs `cs`, `ann` and `test`.
-- `format`. Formatting. Reformats code in the project using `black` and `isort` tools.
-- `doc`. Documentation. Generates project's documentation using `sphinx` tool.
-- `cl-preview VERSION=X.Y.Z`. Changelog Draft. Previews the section the `changelog.d/` fragments would produce.
-- `cl-check`. Changelog Check. Fails if the branch adds no news fragment (CI runs this on every PR).
-- `cl-build VERSION=X.Y.Z`. Changelog. Collates `changelog.d/` fragments into `CHANGELOG.md` and removes them.
-- `cut-tag VERSION=X.Y.Z`. Verifies the version is releasable and unused and the working tree is clean, writes the `## [X.Y.Z]` section, commits it as `Prepare X.Y.Z version` and tags `vX.Y.Z`.
-- `dist-build`. Builds the sdist and wheel into `dist/` from a clean working tree, then installs the wheel into a throwaway virtualenv and checks `bootstrap list` works.
-- `dist-upload`. Uploads `DIST` (default `dist/*`) to `PYPI` (default `pypi`) after `twine check --strict`.
-- `release VERSION=X.Y.Z [PYPI=testpypi]`. The whole flow: `cut-tag`, `dist-build`, `dist-upload`, stopping at the first failure.
-- `clean` / `venvclean`. Removes build, test and doc artefacts / also removes the virtualenvs (`.venv` and `.tox/`).
+Development and release tasks run through `make`:
+- `check`. Runs everything the CI runs: `lint`, `coverage`, `wheel-test`, `doc`, `cl-check`.
+- `lint`. Checks the code style (`black`, `isort`, `flake8`) and the type annotations (`mypy`).
+- `test`. Runs the unit tests on the working tree (quick). `coverage` runs them under coverage and fails below 95%.
+- `wheel-test`. Builds the wheel and runs the unit tests on it, outside the checkout, once per interpreter in `PYTHONS` (`3.13 3.14 3.15`).
+- `format`. Reformats code in the project using `black` and `isort` tools.
+- `doc`. Generates project's documentation using `sphinx` tool; warnings are errors.
+- `cl-preview VERSION=X.Y.Z`, `cl-check`, `cl-build VERSION=X.Y.Z`. Preview the changelog section, fail if the branch adds no news fragment, collate `changelog.d/` into `CHANGELOG.md`.
+- `pr`, `ci`, `merged`, `release`, `tag`. The routine on GitHub: the pull request, the wait for its checks, the moves after a merge, a release branch, a release tag.
+- `clean`. Removes build, test and doc artefacts.
 
 Run `make` with no target for the full list.
-
-### Using tox in development
-`tox` is kept for one job: running the test suite against every supported
-interpreter. `tox` runs `py313` and `py314`; `tox -e py313` runs just one.
-Everything else lives in the `Makefile`.
 
 ### Development rules and agreements
 Follow Python's principles [PEP 20 – The Zen of Python](https://peps.python.org/pep-0020/):
@@ -351,13 +332,12 @@ Based on "GitHub-Flow", extended by release branches on demand.
 - Older lines live on `release/<major>.<minor>` branches, cut from that line's last tag. A release branch carries its own `CHANGELOG.md` and `changelog.d/`.
 
 **Merging** — enforced by GitHub, not done by hand:
-- The only enabled merge method is **squash**, so every PR lands as one commit.
-- A ruleset on `main` and `release/*` requires a PR, passing `ci` checks (`cs`, `ann`, `utc`, `doc`), the `changelog` check, **linear history** (no merge commits), and the **merge queue**.
-- The merge queue rebases the PR onto the current target, re-runs the checks, and fast-forwards it in — no manual squash, rebase, or `--ff-only`. Enable auto-merge on the PR and leave it.
+- The only enabled merge method is **squash**, so every PR lands as one commit; its title and body become the commit message.
+- A ruleset on `main` and `release/*` requires a PR, **linear history**, resolved review threads and, once the `ci` jobs are named, their checks.
 
 **Tags & releases**
 - Tag per [PEP 440](https://peps.python.org/pep-0440/), `v`-prefixed: `vX.Y.Z`, `vX.Y.ZrcN`. Merging into `main` is an intention to release, so almost every commit on `main` is tagged.
-- Cut a release the same way on `main` or a release branch: `make release VERSION=X.Y.Z` (see [Releasing new distributions flow](#releasing-new-distributions-flow)). The `release` workflow accepts any `v*` tag whose commit is reachable from `main` or a `release/*` branch.
+- Cut a release the same way on `main` or a release branch (see [Releasing new distributions flow](#releasing-new-distributions-flow)). The `release` workflow accepts a `v*` tag whose version matches `pyproject.toml` and whose commit is on `main`.
 - Tags on `main` must increase monotonically. Do **not** tag `v0.2.0 -> v0.2.1 -> v0.3.0 -> v0.2.2`; instead branch `release/0.2` from `v0.2.1`, fix there, and tag `v0.2.2`.
 - Move fixes between lines with `cherry-pick` — e.g. cherry-pick the `v0.2.2` fix from `release/0.2` into `main` and ship it as `v0.3.2`.
 
@@ -365,36 +345,26 @@ Recap: history on `main` stays a straight line, with release branches forking of
 
 ### Releasing new distributions flow
 
-The project version comes from the git tag (`setuptools-scm`), `CHANGELOG.md` is
-assembled by `towncrier` from news fragments in `changelog.d/`, and publishing is
-done by the `release` GitHub Actions workflow through PyPI Trusted Publishing — no
-version constant to bump, no tokens, no manual `twine`. Setup and details:
-[`docs/releasing/`](docs/releasing/). Tags are `v`-prefixed (`v0.10.0`);
-`setuptools-scm` also reads the older bare tags.
+The version lives in `pyproject.toml` alone, `CHANGELOG.md` is assembled by `towncrier`
+from news fragments in `changelog.d/`, and publishing is done by the `release` GitHub
+Actions workflow through PyPI Trusted Publishing: no tokens, no manual `twine`. Setup and
+details: [`docs/releasing/`](docs/releasing/). Tags are `v`-prefixed (`v0.10.0`).
 
-1. Create a `feature` branch from `main` or a release one.
+1. Create a `feature` branch from `main`.
 2. Make the changes. Run `make format` and `make check` during development.
 3. Add a news fragment under `changelog.d/` describing the change (see
    [`changelog.d/README.md`](changelog.d/README.md)); `make cl-check` mirrors
    what CI enforces on the PR.
 4. Run `make doc` and examine the generated documentation.
-5. Squash to one commit, rebase on the target branch, clean the diff.
-6. Run `make format`, then `make check`, on the final commit; ensure both pass.
-   Run `tox` too if the change could be interpreter-sensitive.
-7. Merge the `feature` branch into the target (`main` or `release/<major>.<minor>`).
-8. On the merge commit, decide the version and cut the release:
+5. Open the pull request (`make pr MSG=<message file>`) and merge it (squash).
+6. Decide the version and cut the release:
    ```
    make cl-preview VERSION=0.10.0   # read the section the fragments will produce
-   make cut-tag VERSION=0.10.0      # verify, write CHANGELOG.md, commit, tag v0.10.0
-   make dist-build                  # build and check the wheel installs
-   make dist-upload                 # -> PyPI; PYPI=testpypi to rehearse
-   git push origin <branch> --follow-tags
+   make release VERSION=0.10.0      # branch release-0.10.0: version set, CHANGELOG.md written
+   make pr MSG=<message file>       # its pull request; merge it
+   make tag VERSION=0.10.0          # tag v0.10.0 on the merge commit, pushed
+   make ci REF=v0.10.0              # wait for the release workflow
    ```
-   `make release VERSION=0.10.0` runs those three steps in one go.
-9. Validate in a fresh environment: `pip install ak-py-bootstrap`.
-
-To rebuild an already released version, check out its tag and run
-`make dist-build dist-upload` — `dist-build` derives the version from the tag,
-so the artefacts are identical to the original.
-
-Use the same flow for releasing distributions from release branches.
+   The workflow tests the wheel, publishes it to TestPyPI, tests that one, and
+   publishes to PyPI after the approval of the `pypi` environment.
+7. Validate in a fresh environment: `pip install ak-py-bootstrap`.

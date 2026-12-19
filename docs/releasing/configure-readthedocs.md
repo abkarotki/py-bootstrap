@@ -27,21 +27,20 @@ build:
   tools:
     python: "3.13"
   jobs:
-    post_checkout:
-      - git fetch --unshallow || true
-      - git fetch --tags || true
+    pre_create_environment:
+      - asdf plugin add uv
+      - asdf install uv latest
+      - asdf global uv latest
+    create_environment:
+      - uv venv "${READTHEDOCS_VIRTUALENV_PATH}"
+    install:
+      - UV_PROJECT_ENVIRONMENT="${READTHEDOCS_VIRTUALENV_PATH}" uv sync --frozen --no-default-groups --group doc
     pre_build:
-      - python -m pip install --upgrade pip
-      - make apidoc VENV=$READTHEDOCS_VIRTUALENV_PATH
+      - $READTHEDOCS_VIRTUALENV_PATH/bin/sphinx-apidoc --separate --force --no-toc --module-first --ext-viewcode --output-dir docs/modules py_bootstrap
 
 sphinx:
   configuration: docs/conf.py
   fail_on_warning: false
-
-python:
-  install:
-    - method: pip
-      path: .
 
 formats:
   - pdf
@@ -49,51 +48,38 @@ formats:
 
 Three details matter, and each exists for a reason:
 
-`post_checkout` **un-shallows the clone.**
-: Read the Docs clones with `--depth 1` and no tags. `setuptools-scm` derives
-  the version from the latest tag, and `docs/conf.py` reads it back with
-  `importlib.metadata.version("ak-py-bootstrap")`. Without the fetch the version
-  resolves to `0.1.dev1+g<sha>` and the site is labeled with a nonsense
-  release number.
+`create_environment` and `install` **use uv, as the project does.**
+: uv builds the environment Read the Docs expects (`READTHEDOCS_VIRTUALENV_PATH`)
+  and `uv sync --frozen` installs the project itself (autodoc imports
+  `py_bootstrap`, and `importlib.metadata` reports the version) and the `doc`
+  dependency group, exactly as `uv.lock` pins them. `--no-default-groups` leaves
+  the dev tools out.
 
-`pre_build` **calls `make apidoc`,** which installs the `doc` dependency group
-and regenerates `docs/modules/`.
-: The doc toolchain (`sphinx`, `sphinx-rtd-theme`, `myst-parser`,
-  `sphinx-argparse`) is a PEP 735 dependency group in `pyproject.toml`, not a
-  `requirements.txt`. Read the Docs has no native support for dependency groups
-  yet, so the target installs it - which is why `pip` is upgraded first, since
-  `--group` needs pip 25.1 or newer. `docs/modules/` is gitignored and
-  regenerated on every build.
+`pre_build` **regenerates `docs/modules/`.**
+: It is gitignored and regenerated on every build. The flags are those of
+  `make apidoc`; keep the two in step.
 
-  `VENV=$READTHEDOCS_VIRTUALENV_PATH` points the Makefile at the environment
-  Read the Docs already created. Without it, `make` would build a second
-  virtualenv at `.venv` inside the container and install the toolchain twice.
-
-  Sharing the target is what keeps the `sphinx-apidoc` flags defined once. The
-  equivalent raw commands are kept in a comment in `.readthedocs.yaml` if you
-  ever need to drop the `make` dependency.
+The version **comes from `pyproject.toml`.**
+: There is no tag to fetch: `docs/conf.py` reads the version of the installed
+  distribution, which is the one in `pyproject.toml`.
 
 ```{note}
 Do **not** call `make doc` here. It runs `sphinx-build` into `docs/build/`,
-which Read the Docs ignores - the `sphinx:` key below makes Read the Docs run
-its own `sphinx-build` into `$READTHEDOCS_OUTPUT/html`. You would build the site
-twice and publish the second one. `apidoc` exists precisely so the generation
-step can be reused without the build step.
+which Read the Docs ignores - the `sphinx:` key makes Read the Docs run its own
+`sphinx-build` into `$READTHEDOCS_OUTPUT/html`. You would build the site twice
+and publish the second one.
 ```
-
-`python.install` **installs the package itself**, which autodoc needs to import
-`py_bootstrap`, and which makes `importlib.metadata` able to report the version.
 
 ---
 
 ## 2. Create the project
 
 1. Sign in at <https://app.readthedocs.org/> with the **GitHub** account that
-   owns `ABKorotky/py-bootstrap`.
+   owns `abkarotki/py-bootstrap`.
 2. **Add project** → **Connect to GitHub** if this is your first project, and
    grant the Read the Docs app access to the repository. Grant it to that single
    repository rather than the whole account unless you plan to publish others.
-3. Choose **Configure automatically** and pick `ABKorotky/py-bootstrap` from the
+3. Choose **Configure automatically** and pick `abkarotki/py-bootstrap` from the
    list, so the project ends up with a **Connected repository**.
 
    ```{danger}
@@ -246,44 +232,31 @@ Preview builds are deleted when the PR closes.
 
 ## 7. Local equivalent
 
-`make doc` runs the same steps Read the Docs runs:
+`make doc` runs the same steps Read the Docs runs, with warnings as errors:
 
 ```bash
 make doc
 ```
 
-It installs the `doc` group, regenerates `docs/modules/`, and writes
-`docs/build/`. Open `docs/build/index.html`. The only differences from the
-hosted build are the PDF format and the version resolution - locally the version
-comes from your working tree, so an untagged checkout shows a `.dev` version.
+It regenerates `docs/modules/` and writes `docs/build/`. Open
+`docs/build/index.html`. The only difference from the hosted build is the PDF
+format.
 
 ---
 
 ## Troubleshooting
 
-**Version shows `0.1.dev1+g<sha>`**
-: The `post_checkout` fetch did not run or the repository has no tags reachable
-  from the built commit. Confirm the job is present in `.readthedocs.yaml` and
-  that tags are pushed to GitHub.
+**Version shows something unexpected**
+: The version is the one in `pyproject.toml` of the built commit; `make release`
+  sets it. Check that file on the commit that was built.
 
-**`Dependency group 'doc' not found`**
-: The group name in `.readthedocs.yaml` does not match `[dependency-groups]` in
-  `pyproject.toml`. They must agree exactly - it is `doc`, singular.
-
-**`no such option: --group`**
-: Read the Docs used a pip older than 25.1. The `pip install --upgrade pip` line
-  in `pre_build` must come before `make apidoc`.
-
-**`make: command not found`** or `VENV` resolving to `.venv`
-: The build image has no `make`, or `READTHEDOCS_VIRTUALENV_PATH` was not set
-  (it is unset when `build.commands` is used instead of `build.jobs`). Replace
-  the `make apidoc` line with the two raw commands kept in the comment above it.
+**`uv sync` fails with a lock error**
+: `uv.lock` is out of step with `pyproject.toml`; run `uv lock` and commit it.
 
 **API reference pages are empty**
 : `sphinx-apidoc` failed but the build continued because `fail_on_warning` is
-  `false`. Read the build log for the `sphinx-apidoc` step. Set
-  `fail_on_warning: true` once the documentation is warning-clean, so this fails
-  loudly instead.
+  `false`. Read the build log for the `pre_build` step. Set `fail_on_warning:
+  true` once the Read the Docs build is warning-clean, so this fails loudly.
 
 **Build succeeds, `stable` still shows an old release**
 : The new tag was never activated. Check the automation rule matched it -

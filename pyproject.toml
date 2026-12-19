@@ -1,5 +1,6 @@
 [project]
 name = "ak-py-bootstrap"
+version = "0.9.5"
 description = "Provides functionality for generating skeletons for Python projects."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -10,7 +11,6 @@ keywords = ["bootstrap", "python", "project", "template"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
-    "Framework :: tox",
     "Intended Audience :: Developers",
     "Natural Language :: English",
     "Operating System :: POSIX",
@@ -18,9 +18,9 @@ classifiers = [
     "Programming Language :: Python",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Utilities",
 ]
-dynamic = ["version"]
 dependencies = []
 
 [project.entry-points.py_bootstrap_templates]
@@ -35,71 +35,35 @@ changelog = "https://github.com/ABKorotky/py-bootstrap/blob/main/CHANGELOG.md"
 bootstrap = "py_bootstrap.scripts.bootstrap:main"
 
 [build-system]
-requires = [
-    "setuptools",
-    "setuptools-scm",
-]
-build-backend = "setuptools.build_meta"
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "py_bootstrap"
+module-root = ""
+wheel-exclude = ["**/CLAUDE.md"]
+
+[tool.uv]
+required-version = ">=0.13.5"
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
 
 [dependency-groups]
-test = ["coverage"]
-tox = ["tox>=4.22"]
-format = [
+dev = [
     "black",
-    "isort"
-]
-cs = [
-    {include-group = "format"},
+    "coverage",
     "flake8",
-    "flake8-pyproject"
+    "flake8-pyproject",
+    "isort",
+    "mypy",
+    "pre-commit",
 ]
-ann = ["mypy"]
+changelog = ["towncrier"]
 doc = [
     "sphinx>=7",
     "sphinx-rtd-theme>=3",
     "myst-parser>=2",
     "sphinx-argparse>=0.4",
 ]
-changelog = ["towncrier"]
-scm = [
-    "setuptools",
-    "setuptools-scm"
-]
-dist = [
-    "build",
-    "twine"
-]
-release = [
-    {include-group = "changelog"},
-    {include-group = "scm"},
-    {include-group = "dist"},
-]
-dev = [
-    {include-group = "test"},
-    {include-group = "format"},
-    {include-group = "cs"},
-    {include-group = "ann"},
-    {include-group = "doc"},
-    {include-group = "release"},
-    "pre-commit",
-    "tox>=4.22",
-]
-
-[tool.setuptools]
-include-package-data = true
-
-[tool.setuptools.packages.find]
-include = ["py_bootstrap*"]
-
-[tool.setuptools.package-data]
-"*" = [
-    "*.tmpl",
-    "make.bat",
-    "Makefile",
-    "*.txt",
-]
-
-[tool.setuptools_scm]
 
 [tool.black]
 target-version = ['py313']
@@ -150,7 +114,6 @@ fail_under = 95
 omit = ["tests/*"]
 
 [tool.towncrier]
-package_dir = "py_bootstrap"
 directory = "changelog.d"
 filename = "CHANGELOG.md"
 start_string = "<!-- towncrier release notes start -->\n"
@@ -190,3 +153,8 @@ showcontent = true
 directory = "security"
 name = "Security"
 showcontent = true
+
+[[tool.towncrier.type]]
+directory = "misc"
+name = "Misc"
+showcontent = false

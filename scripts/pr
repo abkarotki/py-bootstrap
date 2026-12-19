@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# pr <message> [branch]: commits the index with a message file, on a new
+# branch when on main; fails on any change not staged, untracked files too
+# (what was forgotten is staged, what is not to go is stashed by the
+# caller); runs `make check`, pushes and opens the pull request, the message
+# without its trailers as the description, unless it is open already.
+source "$(dirname "$0")/lib.sh"
+[ $# -ge 1 ] || die "usage: pr <message> [branch]"
+msg=$(realpath "$1")
+check_message "$msg"
+unstaged=$(git status --porcelain | grep -v '^[MADRCT] ' || true)
+[ -z "$unstaged" ] || die "$name: not staged, stage or stash it:
+$unstaged"
+! git diff --cached --quiet || die "$name: nothing staged"
+branch=$(git branch --show-current)
+if [ "$branch" = main ]; then
+    [ -n "${2:-}" ] || die "on main: name a branch"
+    branch=$2
+    git switch -q -c "$branch"
+fi
+git diff --cached --name-status
+net git fetch -q --prune
+git merge-base --is-ancestor origin/main HEAD || die "$name: behind origin/main"
+log=$(mktemp)
+make check > "$log" 2>&1 || { tail -30 "$log"; die "make check failed: $log"; }
+git commit -q -n -F "$msg"
+net git push -q -u origin "$branch" \
+    2> >(grep -vE '^remote: *($|Create a pull request|https://github.com/.*/pull/new/)' >&2)
+if net gh pr view "$branch" --json url --jq .url 2> /dev/null; then
+    exit  # a commit more of an open pull request
+fi
+body=$(mktemp)
+{
+    sed '1,2d; /^Co-Authored-By:/d; /^Claude-Session:/d' "$msg" \
+        | awk 'NF {for (; n; n--) print ""; print; next} {n++}'
+    printf '\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n'
+} > "$body"
+net gh pr create --base main --head "$branch" --title "$(head -1 "$msg")" \
+    --body-file "$body"

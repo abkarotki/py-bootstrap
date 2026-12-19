@@ -2,61 +2,41 @@
 
 ## Set up
 
+You need [uv](https://docs.astral.sh/uv/) (>= 0.13.5); it provides the
+environment and the interpreters.
+
 ```console
-$ git clone https://github.com/ABKorotky/py-bootstrap.git
+$ git clone https://github.com/abkarotki/py-bootstrap.git
 $ cd py-bootstrap
-$ python3.13 -m venv .venv
-$ source .venv/bin/activate
-$ pip install --upgrade pip
-$ pip install -e . --group dev
+$ make
 ```
 
 Dev tooling is declared as [PEP 735](https://peps.python.org/pep-0735/) dependency
-groups in `pyproject.toml`: `test`, `format`, `cs`, `ann`, `doc`, `changelog`,
-`scm`, `dist`, `release`, and the umbrella `dev`. There are no runtime
-dependencies.
+groups in `pyproject.toml`: `dev` (the default), `changelog` and `doc`. There are no
+runtime dependencies. `uv run` installs what a target needs on demand.
 
 ## make targets
 
-Development and release tasks run through `make`. Each target installs the
-dependency group it needs into a single `.venv`, on demand, and records it with a
-stamp file — so re-running a target that is already provisioned costs nothing.
-`make` on its own lists everything:
+Development and release tasks run through `make`; `make` on its own lists everything:
 
-| Target | Purpose | Group |
-| --- | --- | --- |
-| `deps` | install every dev dependency | `dev` |
-| `format` | reformat with `black` + `isort` | `format` |
-| `cs` | code style — `black`, `isort`, `flake8` | `cs` |
-| `ann` | type checks — `mypy` | `ann` |
-| `test` | check the supported-Python list agrees between `tox.ini`, `pyproject.toml` and `ci.yml`, then run the suite on every supported interpreter, via `tox` | `tox` |
-| `check` | every check the `ci` workflow runs: `cs` + `ann` + `doc` + `test` + `cl-check` | — |
-| `doc` | build this documentation (same steps Read the Docs runs) | `doc` |
-| `cl-preview VERSION=X.Y.Z` | preview the collated changelog section | `changelog` |
-| `cl-check` | fail if the branch adds no news fragment (CI runs this on PRs) | `changelog` |
-| `cl-build VERSION=X.Y.Z` | collate `changelog.d/` fragments into `CHANGELOG.md` | `changelog` |
-| `cut-tag VERSION=X.Y.Z` | verify, write the `## [X.Y.Z]` section, commit and tag | `changelog` |
-| `dist-build` | build sdist + wheel from a clean tree, check the wheel installs | `dist` |
-| `dist-upload` | `twine check --strict` then upload `DIST` to `PYPI` | `dist` |
-| `release VERSION=X.Y.Z` | `cut-tag` + `dist-build` + `dist-upload` | — |
-| `clean` / `venvclean` | remove build artefacts / also remove the virtualenvs (`.venv`, `.tox/`) | — |
+| Target | Purpose |
+| --- | --- |
+| `check` | every check CI runs: `lint` + `coverage` + `wheel-test` + `doc` + `cl-check` |
+| `lint` | `black --check`, `isort --check`, `flake8`, `mypy` |
+| `test` | the suite on the working tree (quick; `check` runs it under `coverage`) |
+| `coverage` | the suite under coverage; fails below 95% |
+| `wheel-test` | the suite on the built wheel, outside the checkout, once per interpreter in `PYTHONS` |
+| `format` | reformat with `isort` + `black` |
+| `doc` / `doc-serve` | build this documentation, warnings are errors / and serve it |
+| `all` | build the sdist and the wheel into `dist/` |
+| `cl-check` | fail if the branch adds no news fragment (CI runs this on PRs) |
+| `cl-preview VERSION=X.Y.Z` | preview the collated changelog section |
+| `cl-build VERSION=X.Y.Z` | collate `changelog.d/` fragments into `CHANGELOG.md` |
+| `pr`, `ci`, `merged`, `release`, `tag` | the routine on GitHub, see [Releasing](#releasing) |
+| `clean` | remove build artefacts and caches |
 
-Useful variables: `VERSION`, `PYPI` (index alias, default `pypi`), `DIST`
-(what `dist-upload` sends, default `dist/*`), `PY_ENV` (a single tox env for
-`make test`), `AGAINST` (for `cl-check`), `PYTHON`, `VENV`.
-
-## tox
-
-`tox` is kept for one job: running the test suite against every supported
-interpreter. `make test` drives it, so you rarely invoke it directly.
-
-```console
-$ tox              # py313 and py314
-$ tox -e py313     # just one
-```
-
-Everything else lives in the `Makefile`, which shares one virtualenv across
-tasks rather than building one per task.
+Useful variables: `PYTHONS` (interpreters of `wheel-test`, default `3.13 3.14 3.15`),
+`AGAINST` (for `cl-check`), `VERSION`.
 
 ## Making a change
 
@@ -64,12 +44,12 @@ tasks rather than building one per task.
 2. Implement, running `make format` and `make check` as you go.
 3. Add a news fragment under `changelog.d/` (see `changelog.d/README.md`);
    `make cl-check` mirrors what CI enforces.
-4. Open a PR against `main` (or the release branch) and enable auto-merge.
+4. Open a PR against `main` (or the release branch); `make pr MSG=<message file>`
+   commits the index, runs `make check`, pushes and opens it.
 
-You don't squash or rebase by hand. The `ci` workflow runs the same targets as
-`make check`, one per job; the **merge queue** then rebases the PR onto the
-current target, re-runs the checks, and **squash-merges** it. History stays
-linear — one commit per PR, no merge commits.
+A ruleset on `main` and `release/*` allows only squash-merged pull requests, so one
+commit per PR and linear history; the PR title and body become the commit message.
+The `ci` workflow runs the same targets as `make check`.
 
 The project follows [PEP 20](https://peps.python.org/pep-0020/) and
 [SOLID](https://en.wikipedia.org/wiki/SOLID) principles, a GitHub-Flow branching
@@ -78,19 +58,19 @@ merges only), and monotonically increasing tags on `main`.
 
 ## Releasing
 
-Releasing is manual and runs from a clean checkout:
+The version lives in `pyproject.toml` alone. A release is a pull request and a tag:
 
 ```console
 $ make cl-preview VERSION=0.10.0   # read the section the fragments will produce
-$ make release VERSION=0.10.0      # cut-tag + dist-build + dist-upload
-$ git push origin main --follow-tags
+$ make release VERSION=0.10.0      # branch release-0.10.0: version set, changelog collated
+$ make pr MSG=msg.txt              # the pull request of that branch; merge it
+$ make tag VERSION=0.10.0          # tag v0.10.0 on the merge commit and push it
+$ make ci REF=v0.10.0              # wait for the release workflow
 ```
 
-`make release` uploads to the index named by `PYPI`, which defaults to the real
-PyPI — pass `PYPI=testpypi` to rehearse. Versions come from git tags via
-`setuptools-scm`, and `cut-tag` refuses to run on a dirty tree or a version whose
-tag already exists.
+The tag starts the `release` workflow: the wheel is built and tested on every
+supported interpreter, published to TestPyPI, downloaded back and tested again, and
+then published to PyPI after the approval of the `pypi` environment on GitHub.
 
-Maintainer notes live in `docs/releasing/` (excluded from this site): the
-changelog flow, the Read the Docs setup, and the design for release automation —
-which is not implemented, as `release.yml` was removed.
+Maintainer notes live in `docs/releasing/` (excluded from this site): the changelog
+flow, GitHub, PyPI and Read the Docs setup.

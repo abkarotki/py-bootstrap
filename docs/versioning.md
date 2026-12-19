@@ -3,8 +3,9 @@
 ## Scheme
 
 `py-bootstrap` follows [Semantic Versioning](https://semver.org/) and
-[PEP 440](https://peps.python.org/pep-0440/). The version is derived from the git
-tag by `setuptools-scm` — there is no version constant in the source.
+[PEP 440](https://peps.python.org/pep-0440/). The version is set
+in `pyproject.toml` by `make release` and matches the git tag `vX.Y.Z` of the release —
+there is no version constant in the source.
 
 - `X.Y.Z` — a normal release.
 - `X.Y.ZrcN` — a release candidate. Published to PyPI but ignored by `pip` unless
