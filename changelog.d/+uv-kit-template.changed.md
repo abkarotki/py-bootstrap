@@ -1,1 +1,0 @@
-The project builds with uv and `uv_build` and follows the claude-kit template: a static version in `pyproject.toml`, `make wheel-test` on the built wheel for Python 3.13 and 3.14, the routine targets `release`, `pr`, `ci`, `merged` and `tag`, and a tag-driven `release` workflow (TestPyPI, then PyPI). tox, setuptools-scm and `tools/` are gone.
