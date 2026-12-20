@@ -34,7 +34,7 @@ make format        # isort, black
 make doc           # apidoc, then Sphinx; warnings are errors
 ```
 
-One test: `uv run python -m unittest tests.operations.test_build_bootstrap.DefaultBuildBootstrapOperationTestCase.test_run`.
+One test: `uv run python -m unittest tests.test_plan.<TestCase>.<test>`.
 The wheel on one interpreter: `make wheel-test PYTHONS=3.14`.
 
 The supported interpreters are listed in three places with nothing linking them: `PYTHONS` in
@@ -55,67 +55,38 @@ section on flows).
 
 ## Architecture
 
-`docs/concepts/architecture.md` is the canonical description and is kept current — read it
-before making structural changes. The essentials:
+`docs/concepts/architecture.md` is the short map; the accepted design with its rules and
+contracts is `docs/design/bootstraps/README.md` (its `prototype/` is a model, never imported
+by the package). Slice 1 of the 1.0 redesign is in: the core and `build`; `list`, `describe`,
+`export`, `INCLUDES`, domain `Params`, `__all__`, `pin` and `py_bootstrap.testing` come in
+later slices (`pin` raises `NotImplementedError`). The package ships no bootstraps.
 
-**Operation objects, not functions.** Every unit of work is a `BaseOperation` subclass with
-a `run()`. CLI-facing ones (`BaseCliOperation`) additionally have a *classmethod*
-`prepare_cli_parser(parser, prefix)` that registers argparse arguments, and receive their
-parsed `Namespace` via `set_cli_namespace()`. Construction takes no arguments — collaborators
-are injected through `set_*` methods before `run()`. Follow this shape for new operations.
+- `errors`: the `BootstrapError` family, no constructors: `args[0]` is the message, data in
+  later args read by properties; picklable.
+- `params`: `Param` (an option), `computed` (derived, lazy), `Params` (strict, or silent with
+  `UNDEFINED` for diagnosis), `NameParams`, `git_config`. A pattern is a whole-value match
+  (`re.fullmatch`) on every read of a given and of a default value.
+- `render`: `@NAME@` placeholders (`@@` is a literal `@`); only `*.tmpl` files are rendered;
+  paths are rendered too; a `dot-` prefix of a name gives a dotfile.
+- `bootstrap`: `Bootstrap`, `SourceFile`, `collect_files`; `plan`: `make_plan` checks and
+  renders everything before the first write (error order in the design, "Contracts of the
+  core"), `apply_plan` writes, `describe`/`diagnose` report; `build`: the Python API.
+- `discovery`: domains are entry points of the group `py_bootstrap`; a bootstrap is a
+  directory with an `__init__.py` holding `DESCRIPTION` and a `Params` class; an id is
+  `domain/name`, a path begins with `./`, `../`, `/` or `~`.
+- `cli`: two phases. Phase 1 reads the command and the reference (rest of the line is
+  `argparse.REMAINDER`); phase 2 loads that one bootstrap and adds its params as options.
+  Building the parser imports no plugin; `build_parser()` is the `sphinx-argparse` hook of
+  `docs/reference/cli.md`. `main` returns 0 or 1 and does not intercept argparse's exits.
 
-**Two-phase CLI.** `py_bootstrap/scripts/bootstrap.py` builds the parser tree by walking
-operation classes, then dispatches at `run()` time by reading the subcommand out of the
-namespace. Because `build`/`export` add one sub-parser per discovered bootstrap, *building
-the parser already imports every bootstrap's `__entry_point__`* — parser construction must
-stay side-effect free. `build_parser()` in that module is the hook `sphinx-argparse` uses to
-render `docs/reference/cli.md`.
-
-**Discovery via entry points.** Bootstraps are found through the `py_bootstrap_templates`
-setuptools entry-point group (`BaseBootstrapsOperation.find_bootstraps()`). Each contributing
-package points at a `...py_bootstrap.templates` module exposing `ENABLED_TEMPLATES` — a list
-of subdirectory names, each of which must contain `__entry_point__.py`. This project registers
-its own built-ins the same way (`py_bootstrap/templates/__init__.py`), so built-in, registered
-and third-party plugin bootstraps are indistinguishable to the tool. Import failures during
-discovery are logged and skipped, never raised.
-
-**A bootstrap's `__entry_point__.py`** must define module-level `DESCRIPTION` plus
-`BuildOperation` and `ExportOperation` classes — `register` validates by string-searching the
-file for those two names. Subclass `DefaultBuildBootstrapOperation` to get the standard
-`--name`/`--description` options and the derived `python_name`/`upper_name`/`class_name`/`title`
-placeholders; subclass `BaseBuildBootstrapOperation` directly for something bespoke. Override
-`build_context()` and always `super()` into it.
-
-**Files processors** (`py_bootstrap/files_processors/`) do the actual walking and writing.
-`CopyFilesProcessor` copies verbatim (used by `export` and `register`);
-`GenerateFilesProcessor` subclasses it and adds templating (used by `build`).
-
-### Templating rules (easy to get wrong)
-
-- Rendering is plain `str.format(**context)` — the context is a flat `str -> str` map. Literal
-  braces in template content must be doubled.
-- **Destination paths are rendered too**, not just file content. Hence a directory named
-  `{python_name}/` in a bootstrap becomes a directory named after the project.
-- A file is templated only if it ends in `.tmpl`; the suffix is stripped on output. To emit a
-  file that itself ends in `.tmpl`, name it `*.tmpl.tmpl` (see `templates/bootstrap/`).
-- `{empty}` renders to `""` and exists so template files can produce dotfiles:
-  `{empty}.gitignore.tmpl` -> `.gitignore`. A bare `.gitignore` in the bootstrap dir would be
-  swallowed by this repo's own tooling.
-- `__entry_point__.py` is skipped by `build` but copied by `export`/`register`.
+Stdlib only: the zero runtime dependencies rule holds.
 
 ## Tests
 
-`tests/` mirrors the package layout. Fixtures live in two places with different roles:
-`tests/tst_templates/` is an importable package of bootstrap fixtures (including deliberately
-broken ones: `test_missed_entry_point`, `test_wrong_entry_point`), while
-`tests/tst-register-bootstrap-source/` is a non-importable directory used as a `register`
-source. Tests exercise operations by constructing them and feeding a hand-built
-`argparse.Namespace` rather than by going through the CLI; `tests/scripts/test_bootstrap.py`
-is the exception that drives `main()` end to end. Tests that write files create them under
-the CWD and clean up in `tearDown`.
-
-mypy excludes `templates/` and `tst_templates/` (they contain intentionally invalid template
-syntax) and relaxes several error codes for `tests.*`.
+`tests/test_<module>.py` mirrors the modules. Bootstrap fixtures are directories in
+`tests/tst_bootstraps/` (some deliberately broken), domain fixtures are in
+`tests/tst_domains/`, shared helpers in `tests/helpers.py`. Tests that write files create them
+under a temporary directory and clean up. mypy relaxes several error codes for `tests.*`.
 
 ## Flows and agents (claude-kit >= 0.2.0)
 
@@ -125,9 +96,9 @@ are in `.claude/agents-local/`. Of this repository:
 
 - One area, the root: every brief and every call of an agent says
   `Area: .`.
-- No design documents yet: `full` is not used until a design lives in
-  `docs/design/`; a new public API is talked through in plan mode and the
-  brief carries its decisions.
+- The design of the 1.0 core lives in `docs/design/bootstraps/` (the
+  flow `full`, a slice per command); a new public API is talked through in
+  plan mode and the brief carries its decisions.
 - The routine goes by the targets of the section "Routine" of the Makefile
   (`scripts/`): `make pr`, `make ci`, `make merged`, `make release`,
   `make tag`. A tag publishes to TestPyPI, then to PyPI after the approval of

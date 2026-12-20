@@ -26,9 +26,8 @@ $ pip install --pre ak-py-bootstrap
 
 ```console
 $ bootstrap --help
-$ bootstrap list
 ```
 
-`bootstrap list` should print the built-in bootstraps (`application`, `package`,
-`bootstrap`) plus any you have {doc}`registered <guides/register-a-bootstrap>` or
-that ship as {doc}`plugins <guides/distribute-bootstraps-as-a-plugin>`.
+The tool ships no bootstraps: they come from packages that
+{doc}`provide them <guides/distribute-bootstraps-as-a-plugin>` or from a
+directory you {doc}`write <guides/write-a-bootstrap>`.

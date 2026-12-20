@@ -34,6 +34,7 @@ templates_path: list[str] = ["_templates"]
 exclude_patterns: list[str] = [
     "build",
     "releasing/*",  # maintainer docs, not part of the published site
+    "design/*",  # designs and their prototypes, not part of the site
     "Thumbs.db",
     ".DS_Store",
 ]
@@ -46,7 +47,7 @@ autodoc_typehints = "description"
 autodoc_member_order = "bysource"
 # Document each object once, at its definition site. Without this, apidoc's
 # automodule on a package __init__ honours its `__all__` and re-documents
-# re-exported names (e.g. BaseCliOperation), which then makes short
+# re-exported names (e.g. `Params`), which then makes short
 # cross-references to them ambiguous.
 autodoc_default_options = {"ignore-module-all": True}
 

@@ -3,22 +3,20 @@
 Besides the rules of the Python libraries of the kit
 (`~/.claude/templates/python/agents-local/coder.md`), kept here in full:
 
-- Read `docs/concepts/architecture.md` before a structural change and keep
-  it current in the same change.
-- A unit of work is a `BaseOperation` subclass with `run()`; one with a CLI is
-  a `BaseCliOperation` with a classmethod `prepare_cli_parser(parser, prefix)`
-  and `set_cli_namespace()`. The constructor takes no arguments;
-  collaborators come through `set_*` before `run()`.
-- Building the argparse tree imports every bootstrap's `__entry_point__`:
-  keep it free of side effects.
-- A bootstrap's `__entry_point__.py` defines module-level `DESCRIPTION`,
-  `BuildOperation` and `ExportOperation` (`register` searches the file for
-  those names). `build_context()` always calls `super()`.
-- Templating is `str.format(**context)` over a flat `str -> str` map:
-  literal braces are doubled; destination paths are rendered too; only
-  `*.tmpl` is templated (a file that itself ends in `.tmpl` is
-  `*.tmpl.tmpl`); `{empty}` makes dotfiles. Import failures during discovery
-  are logged and skipped, never raised.
+- Read `docs/design/bootstraps/README.md` and its prototype first: the
+  design is the contract, the stubs under `py_bootstrap/` are its API. A
+  function is a verb. Dataclasses are data only; logic is in module
+  functions. An error is built from the standard `*args` (message first),
+  has no constructor of its own and reads its data back through
+  properties, so it stays picklable.
+- The 0.x core (`operations/`, `files_processors/`, `scripts/`, the
+  `BaseOperation` classes, `ENABLED_TEMPLATES`, `register`, `str.format`
+  templating, the entry-point group `py_bootstrap_templates`) is removed in
+  slice 1, with its tests and docs (`docs/concepts/architecture.md`,
+  `docs/reference/cli.md`, `pyproject.toml` scripts and entry points).
+- Placeholders are `@NAME@` (`@@` is a literal `@`), destination paths are
+  rendered too, only `*.tmpl` is rendered, `dot-` makes a dotfile.
+  Building the root parser loads no plugin.
 - Zero runtime dependencies, Python >= 3.13.
 - Docs of a change: a fragment in `changelog.d/` (see its README), the docs
   in `docs/` when behaviour changes. `docs/modules/` and `docs/build/` are
@@ -33,3 +31,7 @@ Besides the rules of the Python libraries of the kit
   method stay together, directly above its implementation.
 - Type parameters are named after what fills them (`ResultType`,
   `**ConstructorParams`), never `T`, `T1`, `R`, `V`, `P`.
+- A bootstrap reference that begins with `./`, `../`, `/` or `~` is a path:
+  the directory is the bootstrap itself, not an id and not a directory of
+  bootstraps; the file system is never probed to tell an id from a path
+  (`docs/design/bootstraps/README.md`, "For agents").

@@ -1,77 +1,64 @@
 # Architecture
 
+The accepted design, with its rules and decisions, is
+[`docs/design/bootstraps/README.md`](https://github.com/ABKorotky/py-bootstrap/blob/main/docs/design/bootstraps/README.md).
+This page is the short map of the code.
+
 ## Bootstraps
 
-A **bootstrap** is a directory with:
+A **bootstrap** is a directory:
 
-- `__entry_point__.py` — a module exposing a `BuildOperation` (and, for built-ins,
-  a descriptor) that declares the bootstrap's CLI options and computes template
-  values;
-- content files — copied as-is, or, if named `*.tmpl`, rendered and written
-  without the `.tmpl` suffix.
+- `__init__.py` is its descriptor: a `DESCRIPTION` and a `Params` class. It
+  is not copied to the result;
+- every other file is content: copied as bytes, or, if named `*.tmpl`,
+  rendered and written without the suffix.
 
-The built-in `application`, `package` and `bootstrap` bootstraps live in
-`py_bootstrap/templates/`.
+The tool ships no bootstraps of its own: they come from installed packages
+(domains) or from a directory given by a path.
 
-## Operations
+## Placeholders
 
-`bootstrap` is a dispatcher over four operations:
+A placeholder is `@NAME@`; `@@` is a literal `@`. Braces are ordinary text.
+File and directory names are rendered too, and a name that begins with
+`dot-` is written with a leading dot (`dot-gitignore` is `.gitignore`).
 
-`list`
-: Discovers bootstraps and prints each name with its description.
+## Params
+
+The params of a bootstrap are a `Params` class. An attribute is either a
+`Param` (an option of the CLI and of `build(...)`, with a pattern, a default
+and a help) or a `@computed` value derived from the others. A placeholder
+`@PYTHON_NAME@` reads the param `python_name`. A value must match the
+pattern as a whole.
+
+## Modules
+
+`errors`
+: The `BootstrapError` family. Messages are in `args[0]`, data in properties.
+
+`params`
+: `Param`, `computed`, `Params` (strict, and silent for diagnosis),
+  `NameParams`, `git_config`.
+
+`render`
+: Scanning and rendering of `@NAME@`, of file contents and of paths.
+
+`bootstrap`
+: The `Bootstrap` and `SourceFile` records, collecting files.
+
+`plan`
+: `make_plan` checks everything and renders everything before the first
+  write; `apply_plan` writes; `describe` and `diagnose` report on a bootstrap.
+
+`discovery`
+: Finds domains through the entry-point group `py_bootstrap` and loads a
+  bootstrap by an id (`domain/name`) or by a path.
 
 `build`
-: Generates a skeleton from a chosen bootstrap into `--dest` (current directory by
-  default). Each discovered bootstrap contributes its own sub-parser, so
-  `bootstrap build <name> --help` shows that bootstrap's options.
+: The Python API: load, plan, write.
 
-`export`
-: Copies a bootstrap's directory (entry point + all content) to `--dest` verbatim,
-  for inspection or as a starting point for a new one.
+`cli`
+: The two-phase command line: the first phase reads the command and the
+  reference, the second loads that one bootstrap and adds its params as
+  options. Building the parser imports no plugin.
 
-`register`
-: Installs a local bootstrap directory into the tool under a given name.
-  Overwrites an existing name.
-
-Operations are composed as a recursive tree of CLI parsers; the
-{doc}`../reference/cli` is generated from that same tree.
-
-## Files processors
-
-Generation is done by a files processor that walks the bootstrap directory and
-writes into the destination:
-
-`CopyFilesProcessor`
-: Writes every file unchanged. Used by `export`.
-
-`GenerateFilesProcessor`
-: Same walk, but `*.tmpl` files are rendered against a **context** and written
-  without the suffix; the `__entry_point__.py` file is skipped. Used by `build`.
-
-### Template context
-
-The context is a flat `str -> str` mapping. The base placeholders every `build`
-provides:
-
-| Placeholder | Value |
-| --- | --- |
-| `empty` | `""` |
-| `date_today` | today's date, `YYYY-MM-DD` |
-| `date_year` | current year |
-| `python_major` | default target Python major (e.g. `3`) |
-| `python_minor` | default target Python minor (e.g. `13`) |
-
-Individual bootstraps add their own — for example `application` and `package` add
-`name`, `python_name` (the normalized, import-safe form) and `description` from
-their CLI options.
-
-## Discovery and plugins
-
-Bootstraps are found through the `py_bootstrap_templates` setuptools entry-point
-group. Each contributing package points the entry point at its
-`...py_bootstrap.templates` module, which exposes an `ENABLED_TEMPLATES` list of
-directory names; each of those directories must contain `__entry_point__.py`.
-
-`py-bootstrap` registers its own built-ins the same way, so from the tool's
-perspective built-in, registered, and plugin-provided bootstraps are equivalent.
 See {doc}`../guides/distribute-bootstraps-as-a-plugin`.

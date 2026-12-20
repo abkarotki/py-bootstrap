@@ -22,7 +22,7 @@ While the project is `0.x`, treat every release as potentially breaking. The
 supported surface is:
 
 - the `bootstrap` CLI ({doc}`reference/cli`);
-- the `py_bootstrap_templates` entry-point contract for
+- the `py_bootstrap` entry-point group (domains) for
   {doc}`plugins <guides/distribute-bootstraps-as-a-plugin>`;
 - names exported via `__all__` in `py_bootstrap` modules.
 

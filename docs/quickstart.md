@@ -1,65 +1,44 @@
 # Quickstart
 
-This walks through generating a Python application skeleton end to end. It assumes
-`ak-py-bootstrap` is {doc}`installed <installation>`.
+This walks through generating a skeleton from a bootstrap in a directory. It
+assumes `ak-py-bootstrap` is {doc}`installed <installation>`.
 
-## 1. See what is available
-
-```console
-$ bootstrap list
-application: Provides bootstrapping for Python Applications
-package: Provides bootstrapping for Python Packages
-bootstrap: Provides bootstrapping for new bootstraps
-```
-
-## 2. Inspect a bootstrap's options
-
-Every bootstrap has its own CLI. Check it before using:
+## 1. Make a bootstrap
 
 ```console
-$ bootstrap build application --help
-usage: bootstrap build application [-h] --name NAME --description DESCRIPTION
+$ mkdir -p demo-bootstrap/@PYTHON_NAME@
+$ cat > demo-bootstrap/__init__.py <<'EOF'
+from py_bootstrap.params import NameParams
 
-options:
-  --name NAME            Specifies name of the application
-  --description DESCRIPTION
-                        Specifies description of the application.
+DESCRIPTION = "A demo skeleton"
+
+
+class Params(NameParams):
+    pass
+EOF
+$ echo "# @TITLE@" > demo-bootstrap/README.md.tmpl
+$ touch demo-bootstrap/@PYTHON_NAME@/__init__.py
 ```
 
-## 3. Generate the skeleton
+## 2. Inspect its options
 
 ```console
-$ bootstrap build application --name=demo-app --description="The demo application"
+$ bootstrap build ./demo-bootstrap --help
 ```
 
-By default files are written to the current directory. Use `--dest` to target
-another directory:
+## 3. Preview and generate
 
 ```console
-$ bootstrap build --dest=./demo-app application --name=demo-app --description="The demo application"
+$ bootstrap build --dry-run ./demo-bootstrap --name demo-app
+$ bootstrap build --dest=demo-app ./demo-bootstrap --name demo-app
 ```
 
-## 4. Look at the result
-
-```console
-$ tree -L 2 demo-app
-demo-app
-├── CHANGELOG.md
-├── pyproject.toml
-├── README.md
-├── requirements-dev.txt
-├── requirements.txt
-├── demo_app
-└── tests
-    └── __init__.py
-```
-
-You get a `pyproject.toml` pre-configured for `black`, `isort`, `flake8`, `mypy`
-and `tox`, a minimal `README.md`, a `demo_app` package directory for your code,
-and a `tests` directory. Make your first commit and start working.
+By default files are written to the current directory. Nothing is written when
+a placeholder is unknown, a param is missing or invalid, or a target exists
+(unless `--force` or `--skip-existing`).
 
 ## Next steps
 
-- {doc}`guides/generate-a-project` — applications vs. packages, and all options.
-- {doc}`guides/write-a-bootstrap` — build your own.
+- {doc}`guides/generate-a-project` — all the options of `build`.
+- {doc}`guides/write-a-bootstrap` — params and templates.
 - {doc}`concepts/architecture` — how generation works under the hood.

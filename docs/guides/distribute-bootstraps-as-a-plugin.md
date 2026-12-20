@@ -1,58 +1,36 @@
 # Distribute bootstraps as a plugin
 
-Ship bootstraps inside your own package and `py-bootstrap` will discover them
-automatically — no manual {doc}`register <register-a-bootstrap>` step for users.
+A package offers a **domain**: a set of bootstraps found by an id
+`domain/name`.
 
-## 1. Declare the entry point
+## 1. Declare the domain
 
-In your package's `pyproject.toml` (replace the placeholders):
+In `pyproject.toml` of your package:
 
 ```text
-[project.entry-points.py_bootstrap_templates]
-<your-package-name> = "<package_root>.py_bootstrap.templates"
+[project.entry-points.py_bootstrap]
+<domain> = "<package_root>.py_bootstrap"
 ```
 
-## 2. Lay out the templates package
+## 2. Lay out the bootstraps
 
 ```text
 <package_root>
 └── py_bootstrap
-    └── templates
-        ├── __init__.py
-        ├── <your-bootstrap>
-        │   ├── __entry_point__.py
-        │   └── ...
-        └── <your-other-bootstrap>
-            ├── __entry_point__.py
-            └── ...
+    ├── __init__.py
+    └── <name>
+        ├── __init__.py     # DESCRIPTION and Params
+        └── ...             # the files
 ```
 
-## 3. List the enabled bootstraps
+A directory is a bootstrap if its name matches `^[a-z]\w*$` and its
+`__init__.py` has a `DESCRIPTION`.
 
-`<package_root>/py_bootstrap/templates/__init__.py`:
-
-```python
-__all__ = ("ENABLED_TEMPLATES",)
-
-ENABLED_TEMPLATES = [
-    "<your-bootstrap>",
-    "<your-other-bootstrap>",
-]
-```
-
-## 4. Ship it
-
-Build and publish your package. In any environment where it is installed
-alongside `ak-py-bootstrap`:
+## 3. Use it
 
 ```console
-$ bootstrap list
-...
-your-bootstrap: Your bootstrap description.
-your-other-bootstrap: Your other bootstrap description.
+$ bootstrap build <domain>/<name> --help
 ```
 
-## See also
-
-- {doc}`../concepts/architecture` — how discovery via the
-  `py_bootstrap_templates` entry-point group works.
+A plugin is imported only when it is the target, so a broken one breaks its
+own commands only.
