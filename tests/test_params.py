@@ -1,0 +1,637 @@
+import os
+import subprocess
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from py_bootstrap import errors
+from py_bootstrap.params import (
+    UNDEFINED,
+    NameParams,
+    Param,
+    Params,
+    Undefined,
+    check_value,
+    computed,
+    git_config,
+)
+from tests.helpers import (
+    TstAuthor,
+    TstDescription,
+    TstPython,
+    chdir,
+    isolate_git,
+    make_tmp,
+)
+
+GIT_CONFIG = "[user]\n\tname = Ann Lee\n\temail = ann@example.com\n"
+
+
+class DeclarationTestCase(unittest.TestCase):
+    def test_a_param_knows_its_name_from_the_class(self) -> None:
+        class P(Params):
+            author_email = Param("x", pattern="[a-z]+", cli_help="who")
+
+        self.assertEqual(P.author_email.name, "author_email")
+        self.assertEqual(P.author_email.default, "x")
+        self.assertEqual(P.author_email.pattern, "[a-z]+")
+        self.assertEqual(P.author_email.cli_help, "who")
+
+    def test_the_class_gives_the_declaration_not_the_value(self) -> None:
+        self.assertIsInstance(NameParams.name, Param)
+        self.assertIsInstance(NameParams.python_name, computed)
+
+    def test_declared_has_params_and_derived_values_inherited_too(
+        self,
+    ) -> None:
+        class P(NameParams, TstDescription):
+            extra = Param("x")
+
+        declared = P.declared()
+
+        self.assertEqual(
+            set(declared),
+            {
+                "name",
+                "python_name",
+                "hyphen_name",
+                "upper_name",
+                "class_name",
+                "title",
+                "description",
+                "extra",
+            },
+        )
+        self.assertIsInstance(declared["name"], Param)
+        self.assertIsInstance(declared["title"], computed)
+
+    def test_options_are_the_params_alone(self) -> None:
+        class P(NameParams, TstDescription): ...
+
+        self.assertEqual(set(P.options()), {"name", "description"})
+        for option in P.options().values():
+            self.assertIsInstance(option, Param)
+
+    def test_a_subclass_overrides_a_param_and_a_computed(self) -> None:
+        class P(NameParams):
+            name = Param("fixed", pattern=r"[a-z]+")
+
+            @computed
+            def class_name(self) -> str:
+                return "My" + self.title.replace(" ", "")
+
+        params = P()
+
+        self.assertEqual(params.name, "fixed")
+        self.assertEqual(params.class_name, "MyFixed")
+        self.assertEqual(params.python_name, "fixed")
+
+    def test_the_mixins_compose(self) -> None:
+        class P(NameParams, TstAuthor, TstPython): ...
+
+        self.assertEqual(
+            set(P.options()), {"name", "author", "author_email", "python"}
+        )
+
+
+class ValueTestCase(unittest.TestCase):
+    def test_a_given_value_wins_over_the_default(self) -> None:
+        class P(Params):
+            colour = Param("red")
+
+        self.assertEqual(P({"colour": "blue"}).colour, "blue")
+
+    def test_a_constant_default(self) -> None:
+        class P(Params):
+            colour = Param("red")
+
+        self.assertEqual(P().colour, "red")
+
+    def test_a_default_is_a_function_of_the_params(self) -> None:
+        class P(Params):
+            colour = Param("red")
+            shade = Param(lambda params: "dark " + params.colour)
+
+        self.assertEqual(P().shade, "dark red")
+        self.assertEqual(P({"colour": "blue"}).shade, "dark blue")
+
+    def test_a_required_param_that_is_not_given_is_missing(self) -> None:
+        class P(Params):
+            owner = Param()
+
+        with self.assertRaises(errors.MissingValueError) as caught:
+            P().owner
+
+        self.assertEqual(caught.exception.name, "owner")
+
+    def test_a_default_that_raises_bare_gets_the_name_of_its_param(
+        self,
+    ) -> None:
+        def nothing(params: Params) -> str:
+            raise errors.MissingValueError()
+
+        class P(Params):
+            owner = Param(nothing)
+
+        with self.assertRaises(errors.MissingValueError) as caught:
+            P().owner
+
+        self.assertEqual(caught.exception.name, "owner")
+
+    def test_a_default_that_reads_a_missing_param_keeps_that_name(
+        self,
+    ) -> None:
+        class P(Params):
+            base = Param()
+            derived = Param(lambda params: params.base + "!")
+
+        with self.assertRaises(errors.MissingValueError) as caught:
+            P().derived
+
+        self.assertEqual(caught.exception.name, "base")
+
+    def test_a_cycle_of_defaults_is_a_plain_bootstrap_error(self) -> None:
+        class P(Params):
+            a = Param(lambda params: params.b)
+            b = Param(lambda params: params.a)
+
+        with self.assertRaises(errors.BootstrapError) as caught:
+            P().a
+
+        self.assertIs(type(caught.exception), errors.BootstrapError)
+
+    def test_a_computed_is_cached_and_a_computed_not_read_is_not_run(
+        self,
+    ) -> None:
+        calls: list[str] = []
+
+        class P(Params):
+            @computed
+            def once(self) -> str:
+                calls.append("once")
+                return "x"
+
+            @computed
+            def never(self) -> str:
+                calls.append("never")
+                return "y"
+
+        params = P()
+        params.once
+        params.once
+
+        self.assertEqual(calls, ["once"])
+
+    def test_a_default_is_cached(self) -> None:
+        calls: list[str] = []
+
+        def default(params: Params) -> str:
+            calls.append("called")
+            return "x"
+
+        class P(Params):
+            a = Param(default)
+
+        params = P()
+        params.a
+        params.a
+
+        self.assertEqual(calls, ["called"])
+
+    def test_params_read_by_name(self) -> None:
+        params = NameParams({"name": "random-fish"})
+
+        self.assertEqual(params["name"], "random-fish")
+        self.assertEqual(params["class_name"], "RandomFish")
+
+    def test_reading_a_name_the_class_does_not_have_is_a_key_error(
+        self,
+    ) -> None:
+        params = NameParams({"name": "x"})
+
+        for name in ("nothing", "accessed", "missing", "options", "NAME"):
+            with self.subTest(name=name):
+                with self.assertRaises(KeyError):
+                    params[name]
+
+    def test_a_missing_value_by_name_is_a_missing_value_error(self) -> None:
+        with self.assertRaises(errors.MissingValueError) as caught:
+            NameParams()["class_name"]
+
+        self.assertEqual(caught.exception.name, "name")
+
+    def test_accessed_has_every_name_read_derived_ones_included(self) -> None:
+        params = NameParams({"name": "random-fish"})
+
+        params.upper_name
+
+        self.assertTrue(
+            {"upper_name", "python_name", "name"} <= params.accessed
+        )
+        self.assertNotIn("title", params.accessed)
+
+
+class GivenTestCase(unittest.TestCase):
+    def test_a_given_name_that_is_no_option_is_refused(self) -> None:
+        with self.assertRaises(errors.UnknownParamError) as caught:
+            NameParams({"name": "x", "colour": "red"})
+
+        self.assertEqual(caught.exception.names, ["colour"])
+
+    def test_a_derived_value_cannot_be_given(self) -> None:
+        with self.assertRaises(errors.UnknownParamError) as caught:
+            NameParams({"name": "x", "class_name": "Y"})
+
+        self.assertEqual(caught.exception.names, ["class_name"])
+
+    def test_every_unknown_name_is_listed(self) -> None:
+        with self.assertRaises(errors.UnknownParamError) as caught:
+            NameParams({"b": "1", "a": "2", "name": "x"})
+
+        self.assertEqual(sorted(caught.exception.names), ["a", "b"])
+
+
+class PatternTestCase(unittest.TestCase):
+    def test_check_value_returns_a_value_that_matches(self) -> None:
+        self.assertEqual(
+            check_value(NameParams.name, "random-fish"), "random-fish"
+        )
+
+    def test_check_value_matches_the_whole_value(self) -> None:
+        for value in ("order/../x", "../../etc", "order-", "Order", "", "a b"):
+            with self.subTest(value=value):
+                with self.assertRaises(errors.InvalidParamError) as caught:
+                    check_value(NameParams.name, value)
+
+                self.assertEqual(caught.exception.name, "name")
+                self.assertEqual(caught.exception.value, value)
+
+    def test_check_value_with_no_pattern_accepts_any_value(self) -> None:
+        class P(Params):
+            free = Param("")
+
+        self.assertEqual(check_value(P.free, ""), "")
+        self.assertEqual(
+            check_value(P.free, "../any thing @"), "../any thing @"
+        )
+
+    def test_a_given_value_is_checked_when_read(self) -> None:
+        with self.assertRaises(errors.InvalidParamError) as caught:
+            NameParams({"name": "../../etc"}).name
+
+        self.assertEqual(caught.exception.name, "name")
+        self.assertEqual(caught.exception.value, "../../etc")
+
+    def test_a_given_value_is_not_checked_until_it_is_read(self) -> None:
+        params = NameParams({"name": "../../etc"})
+
+        self.assertIsInstance(params, NameParams)
+
+    def test_a_derived_value_is_checked_by_the_pattern_of_its_param(
+        self,
+    ) -> None:
+        with self.assertRaises(errors.InvalidParamError):
+            NameParams({"name": "order/../x"}).class_name
+
+    def test_a_default_is_checked_too(self) -> None:
+        class P(Params):
+            colour = Param("RED", pattern=r"[a-z]+")
+            shade = Param(lambda params: "Dark", pattern=r"[a-z]+")
+
+        for name in ("colour", "shade"):
+            with self.subTest(name=name):
+                with self.assertRaises(errors.InvalidParamError) as caught:
+                    P()[name]
+
+                self.assertEqual(caught.exception.name, name)
+
+    def test_an_alternation_is_matched_as_a_whole_not_per_branch(self) -> None:
+        class P(Params):
+            kind = Param("ab", pattern=r"a|b")
+            other = Param(lambda params: "ax", pattern=r"a|b")
+
+        self.assertEqual(check_value(P.kind, "a"), "a")
+        self.assertEqual(check_value(P.kind, "b"), "b")
+        with self.assertRaises(errors.InvalidParamError):
+            check_value(P.kind, "ax")
+        with self.assertRaises(errors.InvalidParamError):
+            check_value(P.kind, "ab")
+        self.assertEqual(P({"kind": "b"}).kind, "b")
+        with self.assertRaises(errors.InvalidParamError):
+            P({"kind": "ax"}).kind
+        with self.assertRaises(errors.InvalidParamError):
+            P().kind
+        with self.assertRaises(errors.InvalidParamError):
+            P().other
+
+    def test_an_alternation_default_that_matches_is_accepted(self) -> None:
+        class P(Params):
+            kind = Param("b", pattern=r"a|b")
+
+        self.assertEqual(P().kind, "b")
+
+    def test_the_pattern_is_checked_whole(self) -> None:
+        self.assertEqual(TstPython({"python": "3.14"}).python, "3.14")
+        for value in ("2.7", "3.x", "3", "3.13.1", "x3.13"):
+            with self.subTest(value=value):
+                with self.assertRaises(errors.InvalidParamError):
+                    TstPython({"python": value}).python
+
+
+class NameParamsTestCase(unittest.TestCase):
+    def test_what_is_derived_from_a_kebab_name(self) -> None:
+        params = NameParams({"name": "random-fish"})
+
+        self.assertEqual(params.name, "random-fish")
+        self.assertEqual(params.python_name, "random_fish")
+        self.assertEqual(params.hyphen_name, "random-fish")
+        self.assertEqual(params.upper_name, "RANDOM_FISH")
+        self.assertEqual(params.class_name, "RandomFish")
+        self.assertEqual(params.title, "Random Fish")
+
+    def test_what_is_derived_from_a_snake_name(self) -> None:
+        params = NameParams({"name": "random_fish"})
+
+        self.assertEqual(params.python_name, "random_fish")
+        self.assertEqual(params.hyphen_name, "random-fish")
+        self.assertEqual(params.upper_name, "RANDOM_FISH")
+        self.assertEqual(params.class_name, "RandomFish")
+        self.assertEqual(params.title, "Random Fish")
+
+    def test_what_is_derived_from_one_word(self) -> None:
+        params = NameParams({"name": "order"})
+
+        self.assertEqual(params.python_name, "order")
+        self.assertEqual(params.class_name, "Order")
+        self.assertEqual(params.title, "Order")
+
+    def test_the_names_that_pass_the_pattern(self) -> None:
+        for value in ("a", "order", "a1", "random-fish", "a_b-c2"):
+            with self.subTest(value=value):
+                self.assertEqual(NameParams({"name": value}).name, value)
+
+    def test_the_names_that_do_not_pass_the_pattern(self) -> None:
+        for value in ("1a", "-a", "a--b", "a-", "A", "a b", "a/b", "..", "a.b"):
+            with self.subTest(value=value):
+                with self.assertRaises(errors.InvalidParamError):
+                    NameParams({"name": value}).name
+
+
+class GitConfigTestCase(unittest.TestCase):
+    def test_the_value_of_the_current_configuration(self) -> None:
+        isolate_git(self, GIT_CONFIG)
+
+        self.assertEqual(git_config("user.name")(Params()), "Ann Lee")
+        self.assertEqual(git_config("user.email")(Params()), "ann@example.com")
+
+    def test_a_key_that_is_not_set_is_missing(self) -> None:
+        isolate_git(self, GIT_CONFIG)
+
+        with self.assertRaises(errors.MissingValueError):
+            git_config("no.such.key")(Params())
+
+    def test_an_empty_value_is_missing(self) -> None:
+        isolate_git(self, "[user]\n\tname =\n")
+
+        with self.assertRaises(errors.MissingValueError):
+            git_config("user.name")(Params())
+
+    def test_no_git_is_missing(self) -> None:
+        isolate_git(self, GIT_CONFIG)
+        empty = make_tmp(self)
+        self.enterContext(mock.patch.dict(os.environ, {"PATH": str(empty)}))
+
+        with self.assertRaises(errors.MissingValueError):
+            git_config("user.name")(Params())
+
+    def test_the_configuration_of_the_current_directory_is_read(self) -> None:
+        isolate_git(self, GIT_CONFIG)
+        local = make_tmp(self)
+        subprocess.run(["git", "init", "-q"], cwd=local, check=True)
+        subprocess.run(
+            ["git", "config", "user.name", "Local Lee"], cwd=local, check=True
+        )
+        chdir(self, local)
+
+        self.assertEqual(git_config("user.name")(Params()), "Local Lee")
+
+    def test_the_author_comes_from_git_config(self) -> None:
+        isolate_git(self, GIT_CONFIG)
+
+        params = TstAuthor()
+
+        self.assertEqual(params.author, "Ann Lee")
+        self.assertEqual(params.author_email, "ann@example.com")
+
+    def test_the_author_given_wins_over_git_config(self) -> None:
+        isolate_git(self, GIT_CONFIG)
+
+        self.assertEqual(TstAuthor({"author": "Bob"}).author, "Bob")
+
+    def test_the_author_is_required_with_no_git_config(self) -> None:
+        isolate_git(self, None)
+
+        with self.assertRaises(errors.MissingValueError) as caught:
+            TstAuthor().author
+
+        self.assertEqual(caught.exception.name, "author")
+
+    def test_the_author_given_needs_no_git_config(self) -> None:
+        isolate_git(self, None)
+
+        params = TstAuthor({"author": "Bob", "author_email": "b@example.com"})
+
+        self.assertEqual(params.author, "Bob")
+        self.assertEqual(params.author_email, "b@example.com")
+
+
+class SilentTestCase(unittest.TestCase):
+    def test_undefined_is_a_string_of_its_own_type(self) -> None:
+        self.assertIsInstance(UNDEFINED, str)
+        self.assertIsInstance(UNDEFINED, Undefined)
+
+    def test_a_missing_value_is_undefined_and_its_root_is_noted(self) -> None:
+        params = NameParams(silent=True)
+
+        value = params["name"]
+
+        self.assertIs(value, UNDEFINED)
+        self.assertEqual(params.missing, ["name"])
+
+    def test_a_derived_value_of_a_missing_param_goes_on(self) -> None:
+        params = NameParams(silent=True)
+
+        value = params["class_name"]
+
+        self.assertIsInstance(value, str)
+        self.assertEqual(params.missing, ["name"])
+        self.assertTrue({"class_name", "name"} <= params.accessed)
+
+    def test_a_computed_that_reads_two_options_shows_both(self) -> None:
+        class P(Params):
+            first = Param()
+            second = Param()
+            third = Param("kept")
+
+            @computed
+            def both(self) -> str:
+                return self.first + self.second + self.third
+
+        params = P(silent=True)
+
+        params["both"]
+
+        self.assertEqual(params.missing, ["first", "second"])
+        self.assertTrue({"both", "first", "second", "third"} <= params.accessed)
+
+    def test_a_computed_that_fails_on_undefined_is_undefined(self) -> None:
+        class P(NameParams):
+            @computed
+            def number(self) -> str:
+                return str(int(self.name))
+
+        params = P(silent=True)
+
+        self.assertIs(params["number"], UNDEFINED)
+        self.assertEqual(params.missing, ["name"])
+
+    def test_a_computed_that_raises_in_strict_mode_is_not_undefined(
+        self,
+    ) -> None:
+        class P(NameParams):
+            @computed
+            def number(self) -> str:
+                return str(int(self.name))
+
+        with self.assertRaises(ValueError):
+            P({"name": "x"})["number"]
+
+    def test_a_cycle_of_defaults_is_a_plain_bootstrap_error_when_silent(
+        self,
+    ) -> None:
+        class P(Params):
+            a = Param(lambda params: params.b)
+            b = Param(lambda params: params.a)
+
+        with self.assertRaises(errors.BootstrapError) as caught:
+            P(silent=True)["a"]
+
+        self.assertIs(type(caught.exception), errors.BootstrapError)
+
+    def test_a_default_that_reads_a_missing_param_notes_that_param(
+        self,
+    ) -> None:
+        class P(Params):
+            base = Param()
+            derived = Param(lambda params: params.base + "!")
+
+        params = P(silent=True)
+
+        params["derived"]
+
+        self.assertEqual(params.missing, ["base"])
+
+    def test_a_default_that_cannot_be_derived_is_undefined(self) -> None:
+        isolate_git(self, None)
+        params = TstAuthor(silent=True)
+
+        self.assertIs(params["author"], UNDEFINED)
+        self.assertIs(params["author_email"], UNDEFINED)
+        self.assertEqual(params.missing, ["author", "author_email"])
+
+    def test_a_given_value_is_read_and_not_missing(self) -> None:
+        params = NameParams({"name": "random-fish"}, silent=True)
+
+        self.assertEqual(params["class_name"], "RandomFish")
+        self.assertEqual(params.missing, [])
+
+    def test_a_silent_instance_checks_no_pattern(self) -> None:
+        params = NameParams({"name": "../../etc"}, silent=True)
+
+        self.assertEqual(params["name"], "../../etc")
+
+    def test_a_param_with_a_default_is_not_missing(self) -> None:
+        params = TstPython(silent=True)
+
+        params["python_version_minor"]
+
+        self.assertEqual(params.missing, [])
+        self.assertTrue({"python_version_minor", "python"} <= params.accessed)
+
+    def test_the_strict_mode_is_the_default(self) -> None:
+        with self.assertRaises(errors.MissingValueError):
+            NameParams()["name"]
+
+
+class SilentGapsTestCase(unittest.TestCase):
+    def test_a_cycle_through_a_computed_is_an_error_when_silent(self) -> None:
+        class P(Params):
+            a = Param(lambda params: params.c)
+
+            @computed
+            def c(self) -> str:
+                return self.a
+
+        for name in ("a", "c"):
+            with self.subTest(start=name):
+                with self.assertRaises(errors.BootstrapError) as caught:
+                    P(silent=True)[name]
+
+                self.assertIs(type(caught.exception), errors.BootstrapError)
+
+    def test_a_root_read_by_two_computeds_is_noted_once(self) -> None:
+        class P(Params):
+            base = Param()
+
+            @computed
+            def one(self) -> str:
+                return self.base + "1"
+
+            @computed
+            def two(self) -> str:
+                return self.base + "2"
+
+        params = P(silent=True)
+
+        params["one"]
+        params["two"]
+
+        self.assertEqual(params.missing, ["base"])
+
+
+class GitConfigNotUtf8TestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        isolate_git(self, None)
+        Path(os.environ["GIT_CONFIG_GLOBAL"]).write_bytes(
+            b"[user]\n\tname = \xff\xfe\n"
+        )
+
+    def test_strict_mode_gives_a_value_or_a_missing_value(self) -> None:
+        try:
+            value = TstAuthor()["author"]
+        except errors.MissingValueError:
+            return
+        except UnicodeDecodeError:
+            self.fail("git config that is not UTF-8 crashed")
+
+        self.assertIsInstance(value, str)
+
+    def test_silent_mode_never_crashes(self) -> None:
+        try:
+            value = TstAuthor(silent=True)["author"]
+        except UnicodeDecodeError:
+            self.fail("git config that is not UTF-8 crashed")
+
+        self.assertIsInstance(value, str)
+
+    def test_the_default_function_gives_a_value_or_a_missing_value(
+        self,
+    ) -> None:
+        try:
+            value = git_config("user.name")(Params())
+        except errors.MissingValueError:
+            return
+        except UnicodeDecodeError:
+            self.fail("git config that is not UTF-8 crashed")
+
+        self.assertIsInstance(value, str)

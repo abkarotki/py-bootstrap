@@ -1,71 +1,32 @@
 # Generate a project
 
-The `build` command generates a skeleton from a bootstrap:
-
 ```console
-$ bootstrap build --help
-usage: bootstrap build [-h] [--dest DESTINATION_DIR] {application,package,bootstrap} ...
-
-options:
-  --dest DESTINATION_DIR
-                        Destination directory for generating. Current directory by default.
+$ bootstrap build [--dest DIR] [--force | --skip-existing] [--dry-run] <bootstrap> [<params>]
 ```
 
-`--dest` is common to every bootstrap. Everything after the bootstrap name is that
-bootstrap's own CLI — always check it with `--help` first.
+`<bootstrap>` is an id (`domain/name`, from an installed package) or a path
+(`./dir`, `../dir`, `/dir`, `~/dir`).
 
-## Application vs. package
-
-Both produce a minimal project wired for `black`, `isort`, `flake8`, `mypy` and
-`tox`.
-
-`application`
-: A *final* project — nothing is built or published from it. Its `tox` config
-  covers formatting, code style, type checks, and tests with coverage.
-
-`package`
-: An *intermediate* project — meant to be built and distributed. Its `tox` config
-  adds documentation generation, building distributions, and uploading to PyPI /
-  Test PyPI.
-
-## Generate an application
+## See the params of a bootstrap
 
 ```console
-$ bootstrap build application --name=demo-app --description="The demo application"
+$ bootstrap build ./my-bootstrap --help
 ```
 
-Required options:
+shows the description, the number of files and the options of that bootstrap:
+the required ones marked, the optional ones with their help and pattern.
 
-`--name`
-: Name of the application. Must be a valid Python identifier once normalised
-  (`demo-app` → package dir `demo_app`).
-
-`--description`
-: Short description, used in `pyproject.toml` and `README.md`.
-
-Result:
+## Build
 
 ```console
-$ tree -L 2 .
-├── CHANGELOG.md
-├── pyproject.toml
-├── README.md
-├── requirements-dev.txt
-├── requirements.txt
-├── demo_app
-└── tests
-    └── __init__.py
+$ bootstrap build --dest=demo-app ./my-bootstrap --name demo-app
 ```
 
-## Generate a package
+Files are written to `--dest` (the current directory by default). If a target
+file exists the build stops and lists the conflicts; `--force` overwrites them,
+`--skip-existing` leaves them. A path that cannot be written (a file where a
+directory goes, a directory where a file goes, a read-only destination) is an
+error that names it; nothing is written when it is found before the build.
+`--dry-run` only prints the paths.
 
-Same shape, using the `package` bootstrap:
-
-```console
-$ bootstrap build --dest=./demo-lib package --name=demo-lib --description="The demo library"
-```
-
-## See also
-
-- {doc}`../reference/cli` — the full, generated CLI reference.
-- {doc}`../concepts/architecture` — what happens during generation.
+`bootstrap -vv build ...` turns on the log of the tool.

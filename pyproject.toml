@@ -23,16 +23,13 @@ classifiers = [
 ]
 dependencies = []
 
-[project.entry-points.py_bootstrap_templates]
-py_bootstrap = "py_bootstrap.templates"
-
 [project.urls]
 documentation = "https://ak-py-bootstrap.readthedocs.io/"
 repository = "https://github.com/ABKorotky/py-bootstrap.git"
 changelog = "https://github.com/ABKorotky/py-bootstrap/blob/main/CHANGELOG.md"
 
 [project.scripts]
-bootstrap = "py_bootstrap.scripts.bootstrap:main"
+bootstrap = "py_bootstrap.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14"]
@@ -83,7 +80,7 @@ application-import-names = ["py_bootstrap"]
 
 [tool.mypy]
 check_untyped_defs = true
-exclude = "/(.venv|templates|tst_templates)"
+exclude = "/(.venv)"
 files = "**/*.py"
 follow_imports = "silent"
 ignore_missing_imports = true

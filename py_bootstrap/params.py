@@ -1,0 +1,331 @@
+"""Params: the values a bootstrap is built from, as a class.
+
+An attribute of a `Params` class is a param. A `Param` is an option (the
+CLI `--name`, the keyword `name=` of `build`, the placeholder `@NAME@`);
+a `@computed` method is a value derived from the options, not an option.
+Classes are composed by inheritance (the mixins below); the loader mixes
+the classes of the includes and of the domain into the one of a bootstrap.
+
+The params of `build` are those the templates use, directly or through a
+`@computed`; see `plan.describe` and `plan.diagnose`.
+"""
+
+from __future__ import annotations
+
+import importlib.metadata
+import re
+import subprocess
+from collections.abc import Callable, Mapping
+from typing import Any, Union, cast, overload
+
+from py_bootstrap.errors import (
+    BootstrapError,
+    InvalidParamError,
+    MissingValueError,
+    UnknownParamError,
+)
+
+Default = Union[str, Callable[["Params"], str], None]
+"""A constant, a function of the params, or `None`: required."""
+
+
+class Param:
+    """An option: a descriptor.
+
+    Read on a class it gives the `Param`, read on an instance it gives the
+    value (given, else the default, else `MissingValueError`).
+    """
+
+    name: str
+    """Set by `__set_name__`: `author_email` is `@AUTHOR_EMAIL@`,
+    `--author-email`, `author_email=`."""
+
+    default: Default
+    """`None` makes it required. A function may read other params; one
+    that raises `MissingValueError` makes it required too (`author` with
+    no `git config`)."""
+
+    pattern: str
+    """A regular expression the whole value must match; empty: any. It is
+    shown by `--help` and `describe`, checked by `check_value`."""
+
+    cli_help: str
+    """One line, shown by `--help` and `describe`."""
+
+    def __init__(
+        self, default: Default = None, *, pattern: str = "", cli_help: str = ""
+    ) -> None:
+        self.name = ""
+        self.default = default
+        self.pattern = pattern
+        self.cli_help = cli_help
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self.name = name
+
+    @overload
+    def __get__(self, instance: None, owner: type) -> Param: ...
+
+    @overload
+    def __get__(self, instance: Params, owner: type) -> str: ...
+
+    def __get__(self, instance: Params | None, owner: type) -> Any:
+        if instance is None:
+            return self
+        return instance._get_param_value(self)
+
+
+class computed:  # noqa: N801 - a decorator, spelled like one
+    """A derived value: a method of a `Params` class that returns a string.
+
+    Lazy and cached per instance; not an option, so it cannot be given.
+    What it reads brings those params: a template that uses it makes the
+    params it reads required (or optional, by their defaults).
+    """
+
+    name: str
+
+    def __init__(self, func: Callable[[Any], str]) -> None:
+        self.func = func
+        self.name = func.__name__
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self.name = name
+
+    @overload
+    def __get__(self, instance: None, owner: type) -> computed: ...
+
+    @overload
+    def __get__(self, instance: Params, owner: type) -> str: ...
+
+    def __get__(self, instance: Params | None, owner: type) -> Any:
+        if instance is None:
+            return self
+        return instance._get_param_value(self)
+
+
+class Undefined(str):
+    """What a silent `Params` gives for a value it cannot derive.
+
+    A string, so a `@computed` that concatenates or formats goes on and
+    its other reads are seen. The value itself is of no use.
+    """
+
+
+UNDEFINED = Undefined("<undefined>")
+
+
+class Params:
+    """The base of every `Params` class.
+
+    Two modes. **Strict** (the default): a value that cannot be derived
+    raises `MissingValueError`. **Silent**: it is `UNDEFINED`, its root
+    param is noted in `missing`, and a `@computed` that fails on
+    `UNDEFINED` is `UNDEFINED` too; `accessed` collects every name read.
+    `describe` and `diagnose` read the used names in silent mode, so a
+    `@computed` that reads two options shows both. A silent instance
+    checks no pattern and writes nothing.
+
+    It knows nothing of argparse or of files: the CLI reads `options()`
+    and passes the values to the constructor, the templates read
+    `params["name"]`. Every value, given or default, is checked by its
+    `pattern` when it is first read; a cycle of defaults is a plain
+    `BootstrapError` (not `MissingValueError`).
+    """
+
+    accessed: set[str]
+    """The names read so far, derived values included."""
+
+    missing: list[str]
+    """Silent mode: the params that must be given, in the order met."""
+
+    def __init__(
+        self, given: Mapping[str, str] | None = None, *, silent: bool = False
+    ) -> None:
+        """`given`: values by name. A name that is no option of the class
+        is `UnknownParamError`."""
+        given = dict(given or {})
+        stray = sorted(set(given) - set(type(self).options()))
+        if stray:
+            raise UnknownParamError(
+                "not options of this bootstrap: " + ", ".join(stray), stray
+            )
+        self._given = given
+        self._silent = silent
+        self._cache: dict[str, str] = {}
+        self._busy: set[str] = set()
+        self.accessed = set()
+        self.missing = []
+
+    @classmethod
+    def declared(cls) -> dict[str, Param | computed]:
+        """All the params and derived values of the class, by name,
+        inherited ones included."""
+        result: dict[str, Param | computed] = {}
+        for klass in reversed(cls.__mro__):
+            for name, attr in vars(klass).items():
+                if isinstance(attr, (Param, computed)):
+                    result[name] = attr
+        return result
+
+    @classmethod
+    def options(cls) -> dict[str, Param]:
+        """The `Param`s of `declared`: what can be given."""
+        return {
+            name: attr
+            for name, attr in cls.declared().items()
+            if isinstance(attr, Param)
+        }
+
+    def __getitem__(self, name: str) -> str:
+        """The value of a param or a derived value by name (lower case),
+        for the renderer. `MissingValueError` if there is none, `KeyError`
+        if the class has no such name."""
+        if name not in type(self).declared():
+            raise KeyError(name)
+        return cast(str, getattr(self, name))
+
+    def _get_param_value(self, attr: Param | computed) -> str:
+        try:
+            return self._derive(attr)
+        except MissingValueError as miss:
+            if not self._silent:
+                raise
+            root = miss.name or attr.name
+            if root not in self.missing:
+                self.missing.append(root)
+            return UNDEFINED
+
+    def _derive(self, attr: Param | computed) -> str:
+        name = attr.name
+        self.accessed.add(name)
+        if name in self._cache:
+            return self._cache[name]
+        if name in self._busy:
+            raise BootstrapError(f"a cycle of defaults at {name!r}")
+        self._busy.add(name)
+        try:
+            value = self._compute(attr)
+        finally:
+            self._busy.discard(name)
+        self._cache[name] = value
+        return value
+
+    def _compute(self, attr: Param | computed) -> str:
+        if isinstance(attr, computed):
+            try:
+                return attr.func(self)
+            except BootstrapError:
+                raise
+            except Exception:
+                if not self._silent:
+                    raise
+                return UNDEFINED  # it did not survive UNDEFINED
+        if attr.name in self._given:
+            value = self._given[attr.name]
+        elif attr.default is None:
+            raise MissingValueError(
+                f"{attr.name}: required and not given", attr.name
+            )
+        elif callable(attr.default):
+            try:
+                value = attr.default(self)
+            except MissingValueError as miss:
+                if miss.name:
+                    raise
+                raise MissingValueError(
+                    f"{attr.name}: no value could be derived", attr.name
+                ) from None
+        else:
+            value = attr.default
+        return value if self._silent else check_value(attr, value)
+
+
+def check_value(param: Param, value: str) -> str:
+    """Return `value` if the whole of it matches the `pattern` of `param`
+    (an empty pattern accepts any), else raise `InvalidParamError`.
+
+    `Params` calls it when a value is read (the API and the defaults); the
+    CLI checks the same pattern earlier with `cli.regexp_validator`, so
+    both read `pattern` as a whole-value match.
+    """
+    if param.pattern and not re.fullmatch(param.pattern, value):
+        raise InvalidParamError(
+            f"{param.name}={value!r} is not valid: it must match "
+            f"{param.pattern!r}",
+            param.name,
+            value,
+        )
+    return value
+
+
+def git_config(key: str) -> Callable[[Params], str]:
+    """A default read from `git config KEY` of the current directory; none
+    set, or no `git`: `MissingValueError` (`UNDEFINED` in a silent `Params`).
+    """
+
+    def get(params: Params) -> str:
+        try:
+            result = subprocess.run(["git", "config", key], capture_output=True)
+        except OSError:
+            raise MissingValueError(f"git config {key}: no git") from None
+        try:
+            value = result.stdout.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            raise MissingValueError(
+                f"git config {key} is not valid UTF-8"
+            ) from None
+        if result.returncode or not value:
+            raise MissingValueError(f"git config {key} is not set")
+        return value
+
+    return get
+
+
+def pin(
+    dist: str,
+    version: Callable[[str], str] = importlib.metadata.version,
+) -> Callable[[Params], str]:
+    """A default: the range of the installed distribution `dist`.
+
+    `1.2.3` gives `>=1.2.3,<1.3`, `0.11.0` gives `>=0.11.0,<0.12`; a
+    pre-release or a local part is cut off; a version that is no release
+    raises `MissingValueError`. `version` is the lookup, for tests.
+
+    Slice 5; the stub is here because it is public API.
+    """
+    raise NotImplementedError
+
+
+def _words(name: str) -> list[str]:
+    return re.split(r"[-_]", name)
+
+
+class NameParams(Params):
+    """`name` (kebab or snake case) and what is derived from it:
+    `python_name`, `hyphen_name`, `upper_name`, `class_name`, `title`."""
+
+    name = Param(
+        pattern=r"[a-z][a-z0-9]*([-_][a-z0-9]+)*",
+        cli_help="kebab or snake case",
+    )
+
+    @computed
+    def python_name(self) -> str:
+        return "_".join(_words(self.name))
+
+    @computed
+    def hyphen_name(self) -> str:
+        return "-".join(_words(self.name))
+
+    @computed
+    def upper_name(self) -> str:
+        return self.python_name.upper()
+
+    @computed
+    def class_name(self) -> str:
+        return "".join(word.title() for word in _words(self.name))
+
+    @computed
+    def title(self) -> str:
+        return " ".join(word.title() for word in _words(self.name))

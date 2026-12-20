@@ -1,12 +1,12 @@
 # CLI reference
 
-Generated from the `bootstrap` argument parser. Bootstrap-specific sub-commands
-under `build` come from each installed bootstrap, so this page reflects whatever
-is available in the environment the docs were built in.
+Generated from the `bootstrap` argument parser. The params of a bootstrap
+are not listed here: they depend on the bootstrap, and `bootstrap build
+<bootstrap> --help` shows them.
 
 ```{eval-rst}
 .. argparse::
-   :module: py_bootstrap.scripts.bootstrap
+   :module: py_bootstrap.cli
    :func: build_parser
    :prog: bootstrap
 ```
