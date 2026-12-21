@@ -23,6 +23,7 @@ from tests.helpers import (
     make_pathless_domain,
     make_tmp,
     patch_entry_points,
+    run,
     use_domains,
     write_bootstrap,
     write_files,
@@ -30,14 +31,6 @@ from tests.helpers import (
 
 ENTITY = str(FIXTURES / "entity")
 GIT = "[user]\n\tname = Ann Lee\n\temail = ann@example.com\n"
-
-
-def run(argv: Sequence[str]) -> tuple[int, str, str]:
-    """`main(argv)`: the exit code, what it printed, what it complained of."""
-    out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        code = main(argv)
-    return code, out.getvalue(), err.getvalue()
 
 
 def run_exit(argv: Sequence[str]) -> tuple[int, str, str]:

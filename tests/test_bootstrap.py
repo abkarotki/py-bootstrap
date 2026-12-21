@@ -11,7 +11,11 @@ from py_bootstrap.bootstrap import (
     is_system_name,
     is_template,
 )
-from py_bootstrap.errors import BootstrapError
+from py_bootstrap.errors import (
+    BootstrapError,
+    BrokenBootstrapError,
+    IncludeError,
+)
 from py_bootstrap.params import NameParams, Param, Params
 from tests.helpers import make_tmp, write_files
 
@@ -332,4 +336,566 @@ class CollectFilesSkipTestCase(unittest.TestCase):
         self.assertEqual(
             set(files),
             {PurePosixPath("__init__.py"), PurePosixPath("a.txt")},
+        )
+
+
+def make(
+    test: unittest.TestCase,
+    name: str,
+    files: dict[str, str | bytes] | None = None,
+    *,
+    params: type[Params] = Params,
+    domain_params: type[Params] | None = None,
+    includes: tuple[Bootstrap, ...] = (),
+) -> Bootstrap:
+    """A bootstrap `x/<name>` on disk with `files`, in its own directory."""
+    root = write_files(
+        make_tmp(test) / name, {"__init__.py": "", **(files or {})}
+    )
+    return Bootstrap(
+        id=f"x/{name}",
+        root=root,
+        description=name,
+        params=params,
+        domain_params=domain_params,
+        includes=includes,
+    )
+
+
+class ComposeIncludesTestCase(unittest.TestCase):
+    def test_the_own_class_wins_over_an_include(self) -> None:
+        class Own(Params):
+            color = Param("own")
+
+        class Included(Params):
+            color = Param("included")
+            size = Param("big")
+
+        bootstrap = make(
+            self, "a", params=Own, includes=(make(self, "b", params=Included),)
+        )
+
+        composed = compose_params(bootstrap)
+
+        self.assertTrue(issubclass(composed, Own))
+        self.assertTrue(issubclass(composed, Included))
+        self.assertEqual(composed().color, "own")
+        self.assertEqual(composed().size, "big")
+
+    def test_the_first_include_wins_over_the_next(self) -> None:
+        class First(Params):
+            color = Param("first")
+
+        class Second(Params):
+            color = Param("second")
+            size = Param("big")
+
+        bootstrap = make(
+            self,
+            "a",
+            includes=(
+                make(self, "b", params=First),
+                make(self, "c", params=Second),
+            ),
+        )
+
+        composed = compose_params(bootstrap)
+
+        self.assertEqual(composed().color, "first")
+        self.assertEqual(composed().size, "big")
+
+    def test_the_includes_of_an_include_are_composed_too(self) -> None:
+        class Deep(Params):
+            deep = Param("d")
+
+        class Middle(Params):
+            middle = Param("m")
+
+        bottom = make(self, "c", params=Deep)
+        middle = make(self, "b", params=Middle, includes=(bottom,))
+        top = make(self, "a", includes=(middle,))
+
+        composed = compose_params(top)
+
+        self.assertEqual(set(composed.options()), {"deep", "middle"})
+
+    def test_the_domain_class_comes_last_and_the_rest_win_over_it(
+        self,
+    ) -> None:
+        class Domain(Params):
+            color = Param("domain")
+            region = Param("eu")
+
+        class Own(Params):
+            color = Param("own")
+
+        bootstrap = make(self, "a", params=Own, domain_params=Domain)
+
+        composed = compose_params(bootstrap)
+
+        self.assertEqual(composed().color, "own")
+        self.assertEqual(composed().region, "eu")
+
+    def test_an_include_wins_over_the_domain_class_of_the_includer(
+        self,
+    ) -> None:
+        class Domain(Params):
+            color = Param("domain")
+
+        class Included(Params):
+            color = Param("included")
+
+        bootstrap = make(
+            self,
+            "a",
+            domain_params=Domain,
+            includes=(make(self, "b", params=Included),),
+        )
+
+        self.assertEqual(compose_params(bootstrap)().color, "included")
+
+    def test_the_domain_class_of_an_include_comes_along_with_it(self) -> None:
+        class Domain(Params):
+            region = Param("eu")
+
+        included = make(self, "b", domain_params=Domain)
+        bootstrap = make(self, "a", includes=(included,))
+
+        composed = compose_params(bootstrap)
+
+        self.assertIn("region", composed.options())
+        self.assertEqual(composed().region, "eu")
+
+    def test_a_class_that_another_inherits_is_dropped(self) -> None:
+        class Base(Params):
+            base = Param("b")
+
+        class Child(Base):
+            child = Param("c")
+
+        bootstrap = make(
+            self,
+            "a",
+            includes=(
+                make(self, "b", params=Base),
+                make(self, "c", params=Child),
+            ),
+        )
+
+        composed = compose_params(bootstrap)
+
+        self.assertTrue(issubclass(composed, Child))
+        self.assertEqual(set(composed.options()), {"base", "child"})
+
+    def test_a_base_of_the_own_class_that_an_include_lists_is_dropped(
+        self,
+    ) -> None:
+        class Base(Params):
+            base = Param("b")
+
+        class Own(Base):
+            color = Param("own")
+
+        class Other(Params):
+            other = Param("o")
+
+        class Sub(Other, Base): ...
+
+        # bases (Own, Base, Sub): Base before Sub, but Sub inherits Base
+        bootstrap = make(
+            self,
+            "a",
+            params=Own,
+            includes=(
+                make(self, "b", params=Base),
+                make(self, "c", params=Sub),
+            ),
+        )
+
+        composed = compose_params(bootstrap)
+
+        self.assertTrue(issubclass(composed, Own))
+        self.assertTrue(issubclass(composed, Sub))
+        self.assertEqual(set(composed.options()), {"base", "color", "other"})
+
+    def test_the_domain_class_of_the_first_include_wins_over_the_next_one(
+        self,
+    ) -> None:
+        class Domain(Params):
+            color = Param("db")
+
+        class Second(Params):
+            color = Param("c")
+
+        bootstrap = make(
+            self,
+            "a",
+            includes=(
+                make(self, "b", domain_params=Domain),
+                make(self, "c", params=Second),
+            ),
+        )
+
+        self.assertEqual(compose_params(bootstrap)().color, "db")
+
+    def test_a_conflict_of_the_bases_is_broken_and_names_the_ids(self) -> None:
+        class One(Params):
+            one = Param("1")
+
+        class Two(Params):
+            two = Param("2")
+
+        class AB(One, Two): ...
+
+        class BA(Two, One): ...
+
+        bootstrap = make(
+            self,
+            "a",
+            includes=(make(self, "b", params=AB), make(self, "c", params=BA)),
+        )
+
+        with self.assertRaises(BrokenBootstrapError) as caught:
+            compose_params(bootstrap)
+
+        message = str(caught.exception)
+        for name in ("x/a", "x/b", "x/c"):
+            self.assertIn(name, message)
+        self.assertEqual(caught.exception.id, "x/a")
+
+
+class ConflictNamesTestCase(unittest.TestCase):
+    def test_only_the_includes_in_the_conflict_are_named(self) -> None:
+        class One(Params):
+            one = Param("1")
+
+        class Two(Params):
+            two = Param("2")
+
+        class AB(One, Two): ...
+
+        class BA(Two, One): ...
+
+        bootstrap = make(
+            self,
+            "a",
+            includes=(
+                make(self, "x", params=AB),
+                make(self, "y", params=BA),
+                make(self, "z"),
+            ),
+        )
+
+        with self.assertRaises(BrokenBootstrapError) as caught:
+            compose_params(bootstrap)
+
+        message = str(caught.exception)
+        for name in ("x/a", "x/x", "x/y"):
+            self.assertIn(name, message)
+        self.assertNotIn("x/z", message)
+
+    def test_the_includer_is_named_though_its_class_takes_no_part(
+        self,
+    ) -> None:
+        class One(Params):
+            one = Param("1")
+
+        class Two(Params):
+            two = Param("2")
+
+        class AB(One, Two): ...
+
+        class BA(Two, One): ...
+
+        bootstrap = make(
+            self,
+            "a",
+            includes=(make(self, "x", params=AB), make(self, "y", params=BA)),
+        )
+
+        with self.assertRaises(BrokenBootstrapError) as caught:
+            compose_params(bootstrap)
+
+        # the reason alone, without the prefix of the message
+        self.assertIn("x/a", caught.exception.reason)
+        self.assertIn("x/x", caught.exception.reason)
+
+
+class NestedComposeTestCase(unittest.TestCase):
+    """`effective(b)` is built recursively: an include comes as its own
+    composed class, so what it overrides stays overridden."""
+
+    def test_a_diamond_keeps_the_override_of_an_include(self) -> None:
+        class Kit(Params):
+            python = Param("3.13")
+
+        class Application(Params):
+            python = Param("3.14")
+
+        kit = make(self, "kit", params=Kit)
+        library = make(self, "library", includes=(kit,))
+        application = make(
+            self, "application", params=Application, includes=(kit,)
+        )
+        mine = make(self, "mine", includes=(library, application))
+
+        composed = compose_params(mine)
+
+        self.assertEqual(compose_params(application)().python, "3.14")
+        self.assertEqual(composed().python, "3.14")
+
+    def test_a_shared_domain_class_keeps_the_override_of_an_include(
+        self,
+    ) -> None:
+        class Domain(Params):
+            python = Param("3.13")
+
+        class Second(Params):
+            python = Param("3.14")
+
+        first = make(self, "i1", domain_params=Domain)
+        second = make(self, "i2", params=Second, domain_params=Domain)
+        app = make(self, "app", includes=(first, second))
+
+        self.assertEqual(compose_params(app)().python, "3.14")
+
+    def test_two_includes_that_order_two_classes_oppositely_are_broken(
+        self,
+    ) -> None:
+        class X(Params):
+            x = Param("x")
+
+        class Y(Params):
+            y = Param("y")
+
+        xy = make(
+            self,
+            "xy",
+            includes=(make(self, "x1", params=X), make(self, "y1", params=Y)),
+        )
+        yx = make(
+            self,
+            "yx",
+            includes=(make(self, "y2", params=Y), make(self, "x2", params=X)),
+        )
+        mine = make(self, "mine", includes=(xy, yx))
+
+        with self.assertRaises(BrokenBootstrapError) as caught:
+            compose_params(mine)
+
+        self.assertEqual(caught.exception.id, "x/mine")
+        self.assertIn("x/mine", caught.exception.reason)
+
+
+class ForeignParamsTestCase(unittest.TestCase):
+    def test_an_init_subclass_that_raises_is_a_broken_bootstrap(self) -> None:
+        class Picky(Params):
+            def __init_subclass__(cls, **kwargs: object) -> None:
+                super().__init_subclass__(**kwargs)
+                if len(cls.__bases__) > 1:
+                    raise ValueError("picky about the bases")
+
+        class Own(Picky):
+            own = Param("o")
+
+        class Other(Params):
+            other = Param("p")
+
+        bootstrap = make(
+            self, "a", params=Own, includes=(make(self, "b", params=Other),)
+        )
+
+        with self.assertRaises(BrokenBootstrapError) as caught:
+            compose_params(bootstrap)
+
+        self.assertEqual(caught.exception.id, "x/a")
+        self.assertIn("picky about the bases", str(caught.exception))
+
+
+class CollectIncludedFilesTestCase(unittest.TestCase):
+    def test_the_merged_files_are_sorted_by_path(self) -> None:
+        bootstrap = make(
+            self,
+            "a",
+            {"m.txt": "m", "z.txt": "z", "dir/own.txt": "o"},
+            includes=(
+                make(self, "b", {"a.txt": "a", "dir/inc.txt": "i", "zz": "z"}),
+            ),
+        )
+
+        files = collect_files(bootstrap)
+
+        self.assertEqual(list(files), sorted(files))
+        self.assertEqual(len(files), 6)
+
+    def test_the_files_of_the_includes_come_in_with_their_owner(self) -> None:
+        included = make(self, "b", {"b.txt": "b", "dir/c.txt": "c"})
+        bootstrap = make(self, "a", {"a.txt": "a"}, includes=(included,))
+
+        files = collect_files(bootstrap)
+
+        self.assertEqual(
+            set(files),
+            {
+                PurePosixPath("a.txt"),
+                PurePosixPath("b.txt"),
+                PurePosixPath("dir/c.txt"),
+            },
+        )
+        self.assertEqual(files[PurePosixPath("a.txt")].owner, "x/a")
+        self.assertEqual(files[PurePosixPath("b.txt")].owner, "x/b")
+        self.assertEqual(
+            files[PurePosixPath("b.txt")].source, included.root / "b.txt"
+        )
+
+    def test_the_files_of_the_includes_of_an_include_come_in(self) -> None:
+        bottom = make(self, "c", {"c.txt": "c"})
+        middle = make(self, "b", {"b.txt": "b"}, includes=(bottom,))
+        top = make(self, "a", {"a.txt": "a"}, includes=(middle,))
+
+        files = collect_files(top)
+
+        self.assertEqual(
+            {str(path): file.owner for path, file in files.items()},
+            {"a.txt": "x/a", "b.txt": "x/b", "c.txt": "x/c"},
+        )
+
+    def test_a_file_of_the_bootstrap_wins_over_an_included_one(self) -> None:
+        included = make(self, "b", {"same.txt": "included"})
+        bootstrap = make(self, "a", {"same.txt": "own"}, includes=(included,))
+
+        file = collect_files(bootstrap)[PurePosixPath("same.txt")]
+
+        self.assertEqual(file.owner, "x/a")
+        self.assertEqual(file.source, bootstrap.root / "same.txt")
+
+    def test_a_file_of_an_include_wins_over_that_of_its_own_include(
+        self,
+    ) -> None:
+        bottom = make(self, "c", {"same.txt": "bottom"})
+        middle = make(self, "b", {"same.txt": "middle"}, includes=(bottom,))
+        top = make(self, "a", includes=(middle,))
+
+        file = collect_files(top)[PurePosixPath("same.txt")]
+
+        self.assertEqual(file.owner, "x/b")
+
+    def test_two_includes_with_one_path_are_a_clash(self) -> None:
+        bootstrap = make(
+            self,
+            "a",
+            includes=(
+                make(self, "b", {"dir/same.txt": "b"}),
+                make(self, "c", {"dir/same.txt": "c"}),
+            ),
+        )
+
+        with self.assertRaises(IncludeError) as caught:
+            collect_files(bootstrap)
+
+        message = str(caught.exception)
+        self.assertIn("x/b", message)
+        self.assertIn("x/c", message)
+        self.assertIn("dir/same.txt", message)
+        self.assertEqual(caught.exception.path, PurePosixPath("dir/same.txt"))
+        self.assertEqual(
+            caught.exception.args[1], PurePosixPath("dir/same.txt")
+        )
+
+    def test_a_clash_deeper_names_the_owners_not_the_includes(self) -> None:
+        bootstrap = make(
+            self,
+            "a",
+            includes=(
+                make(self, "b", includes=(make(self, "d", {"s.txt": "d"}),)),
+                make(self, "c", {"s.txt": "c"}),
+            ),
+        )
+
+        with self.assertRaises(IncludeError) as caught:
+            collect_files(bootstrap)
+
+        message = str(caught.exception)
+        self.assertIn("x/d", message)
+        self.assertIn("x/c", message)
+        self.assertNotIn("x/b", message)
+
+    def test_a_diamond_with_an_override_is_a_clash(self) -> None:
+        shared = make(self, "d", {"shared.txt": "d"})
+        overriding = make(self, "b", {"shared.txt": "b"}, includes=(shared,))
+        plain = make(self, "c", includes=(shared,))
+
+        with self.assertRaises(IncludeError):
+            collect_files(make(self, "a", includes=(overriding, plain)))
+        settled = collect_files(
+            make(self, "a", {"shared.txt": "a"}, includes=(overriding, plain))
+        )
+
+        self.assertEqual(settled[PurePosixPath("shared.txt")].owner, "x/a")
+
+    def test_a_file_of_the_includer_resolves_a_clash(self) -> None:
+        bootstrap = make(
+            self,
+            "a",
+            {"same.txt": "own"},
+            includes=(
+                make(self, "b", {"same.txt": "b"}),
+                make(self, "c", {"same.txt": "c"}),
+            ),
+        )
+
+        file = collect_files(bootstrap)[PurePosixPath("same.txt")]
+
+        self.assertEqual(file.owner, "x/a")
+
+    def test_one_file_along_two_ways_is_no_clash(self) -> None:
+        shared = make(self, "d", {"shared.txt": "d"})
+        bootstrap = make(
+            self,
+            "a",
+            includes=(
+                make(self, "b", {"b.txt": "b"}, includes=(shared,)),
+                make(self, "c", {"c.txt": "c"}, includes=(shared,)),
+            ),
+        )
+
+        files = collect_files(bootstrap)
+
+        self.assertEqual(
+            set(files),
+            {
+                PurePosixPath("b.txt"),
+                PurePosixPath("c.txt"),
+                PurePosixPath("shared.txt"),
+            },
+        )
+        self.assertEqual(files[PurePosixPath("shared.txt")].owner, "x/d")
+
+    def test_the_root_descriptor_of_an_include_is_never_a_file(self) -> None:
+        included = make(self, "b", {"pkg/__init__.py": "n", "b.txt": "b"})
+        bootstrap = make(self, "a", includes=(included,))
+
+        files = collect_files(bootstrap)
+
+        self.assertEqual(
+            set(files),
+            {PurePosixPath("pkg/__init__.py"), PurePosixPath("b.txt")},
+        )
+
+    def test_with_the_descriptor_the_bootstrap_alone_is_walked(self) -> None:
+        included = make(self, "b", {"b.txt": "b"})
+        bootstrap = make(self, "a", {"a.txt": "a"}, includes=(included,))
+
+        files = collect_files(bootstrap, with_descriptor=True)
+
+        self.assertEqual(
+            set(files),
+            {
+                PurePosixPath("__init__.py"),
+                PurePosixPath("a.txt"),
+            },
+        )
+        self.assertEqual(
+            files[PurePosixPath("__init__.py")].source,
+            bootstrap.root / "__init__.py",
         )

@@ -9,8 +9,10 @@ a patched `importlib.metadata.entry_points`. Neither is a package of
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import importlib.metadata
+import io
 import logging
 import os
 import shutil
@@ -23,6 +25,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
+from py_bootstrap.__main__ import main
 from py_bootstrap.params import Param, Params, computed, git_config
 
 FIXTURES = Path(__file__).parent / "tst_bootstraps"
@@ -156,6 +159,14 @@ def forbid_entry_points(test: unittest.TestCase) -> None:
     test.enterContext(mock.patch("importlib.metadata.entry_points", fail))
 
 
+def _purge_package(package: str) -> None:
+    """Drop the package and its submodules from `sys.modules`."""
+    for name in [
+        n for n in sys.modules if n == package or n.startswith(package + ".")
+    ]:
+        del sys.modules[name]
+
+
 def _purge_domains() -> None:
     for name in [n for n in sys.modules if n.startswith("tstdom_")]:
         del sys.modules[name]
@@ -218,15 +229,7 @@ def make_domain_package(
     test.addCleanup(sys.path.remove, str(root))
     importlib.invalidate_caches()
 
-    def purge() -> None:
-        for name in [
-            n
-            for n in sys.modules
-            if n == package or n.startswith(package + ".")
-        ]:
-            del sys.modules[name]
-
-    test.addCleanup(purge)
+    test.addCleanup(_purge_package, package)
 
 
 def make_pathless_domain(test: unittest.TestCase, package: str) -> None:
@@ -238,15 +241,7 @@ def make_pathless_domain(test: unittest.TestCase, package: str) -> None:
     test.addCleanup(sys.path.remove, str(root))
     importlib.invalidate_caches()
 
-    def purge() -> None:
-        for name in [
-            n
-            for n in sys.modules
-            if n == package or n.startswith(package + ".")
-        ]:
-            del sys.modules[name]
-
-    test.addCleanup(purge)
+    test.addCleanup(_purge_package, package)
 
 
 def make_zip_domain(
@@ -284,3 +279,54 @@ def make_zip_domain(
 
     test.addCleanup(undo)
     return archive
+
+
+IMPORT_LOG: list[str] = []
+"""Descriptors of fixtures append to it when they are imported, so a test
+can count the imports; `clear_import_log` empties it for the test."""
+
+
+def clear_import_log(test: unittest.TestCase) -> None:
+    IMPORT_LOG.clear()
+    test.addCleanup(IMPORT_LOG.clear)
+
+
+def make_domain_tree(
+    test: unittest.TestCase,
+    package: str,
+    files: Mapping[str, str | bytes],
+    *,
+    linked: bool = False,
+) -> Path:
+    """A domain package `package` in a temporary directory on `sys.path`;
+    `files` maps a path inside the package (`__init__.py` is its domain
+    file, `entity/__init__.py` a descriptor) to its content. Name it in
+    `patch_entry_points`. Returns the real directory of the package. With
+    `linked` the entry of `sys.path` is a symlink to it, so the package
+    reports a path through a link."""
+    root = make_tmp(test)
+    write_files(
+        root,
+        {
+            f"{package}/__init__.py": "",
+            **{f"{package}/{name}": data for name, data in files.items()},
+        },
+    )
+    entry = root
+    if linked:
+        entry = make_tmp(test) / "link"
+        entry.symlink_to(root, target_is_directory=True)
+    sys.path.insert(0, str(entry))
+    test.addCleanup(sys.path.remove, str(entry))
+    importlib.invalidate_caches()
+
+    test.addCleanup(_purge_package, package)
+    return root / package
+
+
+def run(argv: Sequence[str]) -> tuple[int, str, str]:
+    """`main(argv)`: the exit code, what it printed, what it complained of."""
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = main(argv)
+    return code, out.getvalue(), err.getvalue()

@@ -57,18 +57,22 @@ section on flows).
 
 `docs/concepts/architecture.md` is the short map; the accepted design with its rules and
 contracts is `docs/design/bootstraps/README.md` (its `prototype/` is a model, never imported
-by the package). Slices 1 to 4 of the 1.0 redesign are in: the core, `build`, `list`, `describe` and `export`;
-`INCLUDES`, domain `Params`, `__all__`, `pin` and `py_bootstrap.testing` come in
-later slices (`pin` raises `NotImplementedError`). The package ships no bootstraps.
+by the package). Slices 1 to 5 of the 1.0 redesign are in: the core, `build`, `list`, `describe`, `export` and
+composition (`INCLUDES`, the domain `Params` and `__all__`, `pin`); `py_bootstrap.testing`
+comes in a later slice. The package ships no bootstraps.
 
 - `errors`: the `BootstrapError` family, no constructors: `args[0]` is the message, data in
   later args read by properties; picklable.
 - `params`: `Param` (an option), `computed` (derived, lazy), `Params` (strict, or silent with
-  `UNDEFINED` for diagnosis), `NameParams`, `git_config`. A pattern is a whole-value match
+  `UNDEFINED` for diagnosis), `NameParams`, `git_config`, `pin` (the default `>=X.Y.Z,<X.(Y+1)`
+  of an installed distribution). A pattern is a whole-value match
   (`re.fullmatch`) on every read of a given and of a default value.
 - `render`: `@NAME@` placeholders (`@@` is a literal `@`); only `*.tmpl` files are rendered;
   paths are rendered too; a `dot-` prefix of a name gives a dotfile.
-- `bootstrap`: `Bootstrap`, `SourceFile`, `collect_files`; `plan`: `make_plan` checks and
+- `bootstrap`: `Bootstrap`, `SourceFile`, `compose_params` (nested: own class, `compose_params` of each
+  include, then the domain class; a conflict or a raise of a foreign `Params` is broken, a conflict
+  names only who takes part) and `collect_files` (the files of the includes, the includer
+  wins, a clash is `IncludeError`; `with_descriptor` walks the bootstrap alone); `plan`: `make_plan` checks and
   renders everything before the first write (error order in the design, "Contracts of the
   core"), `apply_plan` writes, `describe`/`diagnose` report; `build`: the Python API.
 - `describe`: `describe(reference)` and `describe_bootstrap(bootstrap)`, the dict of
@@ -81,7 +85,12 @@ later slices (`pin` raises `NotImplementedError`). The package ships no bootstra
   directory with an `__init__.py` holding `DESCRIPTION` and a `Params` class; an id is
   `domain/name`, a path begins with `./`, `../`, `/` or `~`. `list_bootstraps` is the one
   function that imports every domain; it loads each candidate as `load` does and reports
-  what fails.
+  what fails. `INCLUDES` are loaded with the target (`Bootstrap.includes`): ids only in a domain
+  bootstrap, ids or paths relative to its directory in one by a path; a cycle is found by the
+  resolved directory, an include inside or containing a bootstrap of the chain is refused, and
+  a bootstrap is opened once per load (one `Params` class however many ways lead to it).
+  `list` also composes the params and collects the files of each candidate: a clash is broken. The domain package gives `Params` (`domain_params`) and `__all__` (what
+  is offered; a hidden bootstrap can still be included); a bad one breaks the whole domain.
 - `cli/`: the CLI package, in layers; `__init__` only re-exports. `common`: `Command` (data)
   and a param as an option (`get_option_name`, `regexp_validator`, `read_params`). One module
   per command (`building`, `describing`, `listing`: `prepare_cli_parser`, `run` and its `COMMAND`) on top

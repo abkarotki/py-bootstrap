@@ -12,7 +12,7 @@ the properties read them back by name.
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 class BootstrapError(Exception):
@@ -56,14 +56,16 @@ class BrokenBootstrapError(BootstrapError):
 
 
 class IncludeError(BootstrapError):
-    """A cycle of `INCLUDES`, an unknown include, or two includes that
-    bring one path while the includer has no file of its own there.
+    """A cycle of `INCLUDES`, an unknown include, an include inside the
+    directory of its includer, or two includes that bring one path while
+    the includer has no file of its own there.
 
-    `args`: message, path (a `Path`, or `None`).
+    `args`: message, path (a `PurePosixPath` of the clashing file, or
+    `None`).
     """
 
     @property
-    def path(self) -> Path | None:
+    def path(self) -> PurePosixPath | None:
         return self.args[1] if len(self.args) > 1 else None
 
 

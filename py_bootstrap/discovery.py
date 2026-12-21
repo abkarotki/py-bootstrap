@@ -4,8 +4,10 @@ A package adds a domain by an entry point of the group `py_bootstrap`: the
 name of the entry point is the domain, the value is the package of the
 domain (`ingots.py_bootstrap`). A subdirectory of it is a bootstrap if its
 name matches `^[a-z]\\w*$` and it has an `__init__.py` with `DESCRIPTION`.
-A domain `__all__` lists the bootstraps it offers; the others are hidden
-but may be included.
+The `__init__.py` of the domain may hold a `Params` class, mixed into every
+bootstrap of the domain, and `__all__`, the bootstraps it offers; the others
+are hidden but may be included. A bad `Params` or `__all__` breaks every
+bootstrap of the domain.
 
 `load` imports the package of the domain and of that one bootstrap (and
 its includes); `list_bootstraps` imports every domain and every candidate.
@@ -23,12 +25,17 @@ import re
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
 
-from py_bootstrap.bootstrap import Bootstrap
-from py_bootstrap.errors import BrokenBootstrapError, UnknownBootstrapError
+from py_bootstrap.bootstrap import Bootstrap, collect_files, compose_params
+from py_bootstrap.errors import (
+    BootstrapError,
+    BrokenBootstrapError,
+    IncludeError,
+    UnknownBootstrapError,
+)
 from py_bootstrap.log import get_logger
 from py_bootstrap.params import Params
 
@@ -96,10 +103,18 @@ def list_bootstraps() -> tuple[Listed, ...]:
     an `__init__.py` whose name matches `^[a-z]\\w*$`; one that is no
     bootstrap (`UnknownBootstrapError`: no `DESCRIPTION`) is left out, one
     that fails to load (`BrokenBootstrapError`, also a raise on import) is
-    listed with its reason.
+    listed with its reason, a failing include (`IncludeError`) too, and so
+    is a bootstrap whose params cannot be combined or whose files clash
+    (`compose_params`, `collect_files`; so is a symlink to a directory,
+    a plain `BootstrapError`, and any exception of a foreign `Params` while
+    the classes are combined). With
+    an `__all__` in the domain only its names are listed, one that is no
+    bootstrap as broken; a bad `Params` or `__all__` of the domain breaks
+    each of its bootstraps.
     A domain that cannot be imported, is not a package or a directory, or
     is claimed by two packages is listed once, by its bare name, with its
-    reason. Never raises for a plugin; no domain gives an empty tuple.
+    reason. Every `BootstrapError` and every exception a plugin raises is
+    a reason, never an exception of `list_bootstraps`; no domain gives an empty tuple.
     """
     found: list[Listed] = []
     for domain in find_domains():
@@ -110,28 +125,70 @@ def list_bootstraps() -> tuple[Listed, ...]:
             found.append(Listed(domain, "", error.reason))
             continue
         get_logger().info("domain %s: imported %s", domain, name)
-        found.extend(_list_domain(domain, path, name))
+        found.extend(_list_domain(_read_domain(domain, path, name)))
     return tuple(sorted(found, key=lambda item: item.id))
 
 
-def _list_domain(domain: str, root: Path, package_name: str) -> list[Listed]:
-    found = []
+@dataclass(frozen=True)
+class _Domain:
+    """What the package of a domain says about its bootstraps."""
+
+    name: str
+    root: Path
+    package: str
+    params: type[Params] | None
+    """The `Params` class of the package, if any."""
+
+    offered: frozenset[str] | None
+    """`__all__`; `None` offers every bootstrap."""
+
+    broken: str | None = None
+    """Why the package is bad (its `Params` or `__all__`): every bootstrap
+    of the domain is broken with it."""
+
+
+@dataclass(frozen=True)
+class _Place:
+    """Where a bootstrap is, before it is imported."""
+
+    id: str
+    root: Path
+    module: str | None
+    """The dotted name to import; `None` for a bootstrap by a path."""
+
+    domain: _Domain | None
+
+
+def _list_domain(domain: _Domain) -> list[Listed]:
     try:
-        directories = sorted(root.iterdir())
+        directories = sorted(domain.root.iterdir())
     except OSError as error:
-        reason = f"cannot read {root}: {error.strerror}"
-        return [Listed(domain, "", reason)]
-    for directory in directories:
-        name = directory.name
-        if not NAME.fullmatch(name):
-            continue
-        bootstrap_id = f"{domain}/{name}"
+        reason = f"cannot read {domain.root}: {error.strerror}"
+        return [Listed(domain.name, "", reason)]
+    names = [
+        directory.name
+        for directory in directories
+        if NAME.fullmatch(directory.name)
+    ]
+    if domain.offered is not None:
+        names = sorted(set(domain.offered))
+    found = []
+    for name in names:
+        bootstrap_id = f"{domain.name}/{name}"
         try:
-            bootstrap = _load_in(bootstrap_id, package_name, root, name)
+            if not NAME.fullmatch(name):
+                raise UnknownBootstrapError(f"no bootstrap {name!r}", name)
+            bootstrap = _load_place(_find_id_place(domain, name))
+            compose_params(bootstrap)
+            collect_files(bootstrap)
         except UnknownBootstrapError:
-            continue
+            if domain.offered is not None:
+                reason = f"{name!r} is in __all__ but is no bootstrap"
+                found.append(Listed(bootstrap_id, "", reason))
         except BrokenBootstrapError as error:
             found.append(Listed(bootstrap_id, "", error.reason))
+        except BootstrapError as error:
+            found.append(Listed(bootstrap_id, "", str(error)))
         else:
             found.append(Listed(bootstrap_id, bootstrap.description, None))
     return found
@@ -150,8 +207,11 @@ def load(reference: str | Path) -> Bootstrap:
     packages of this bootstrap and its includes are imported.
     A path (`is_path`, or a `Path`) is the bootstrap directory itself: the
     id of the result is its directory name, it has no domain and so no
-    domain `Params`; its `INCLUDES` are ids or paths relative to it.
-    `UnknownBootstrapError` if there is none, it is hidden, its directory
+    domain `Params`; its `INCLUDES` are ids or paths relative to it (a
+    bootstrap of a domain names ids only). The includes are loaded with it,
+    in order, into `Bootstrap.includes`.
+    `UnknownBootstrapError` if there is none, it is not offered by `__all__`
+    of its domain, its directory
     has no `__init__.py` or the descriptor has no `DESCRIPTION`;
     `BrokenBootstrapError` if the descriptor raises on import (an
     `Exception` or a `SystemExit`, as `SystemExit: 3`; a
@@ -159,34 +219,177 @@ def load(reference: str | Path) -> Bootstrap:
     (it is in a zip archive on `sys.path`: bootstraps are read as files),
     the descriptor has no `Params` class or a param with a reserved name
     (`dest`, `force`, `skip_existing`, `dry_run`, `verbosity`, `help`,
-    `reference`, `on_conflict`), or two packages claim the domain. A sibling of a broken
-    bootstrap still loads.
+    `reference`, `on_conflict`), `INCLUDES` is no list or tuple of `str`, or
+    the `Params` or `__all__` of the domain are bad, or two packages claim
+    the domain; an include that is broken is `BrokenBootstrapError` with its
+    own id and the chain in the message. `IncludeError` for an include that
+    is unknown or is no bootstrap, a cycle (found by the resolved directory)
+    and an include inside, or containing, a bootstrap of the chain above it;
+    a bootstrap reached along two ways is opened once, so its descriptor
+    runs once and the ways share one `Params` class. The message holds
+    the chain of ids, `a -> b -> a`. A sibling of a broken bootstrap still
+    loads.
     """
     if isinstance(reference, str) and not is_path(reference):
-        return _load_by_id(reference)
-    return _load_by_path(reference)
+        return _load_place(_locate_id(reference, offered_only=True))
+    return _load_place(_locate_path(reference))
 
 
-def _load_by_id(bootstrap_id: str) -> Bootstrap:
-    domain, name = split_id(bootstrap_id)
+def _locate_id(bootstrap_id: str, *, offered_only: bool) -> _Place:
+    """Where `domain/name` is. A target must be offered by its domain
+    (`__all__`); an include need not be."""
+    domain_name, name = split_id(bootstrap_id)
     if not NAME.fullmatch(name):
         raise UnknownBootstrapError(
             f"{bootstrap_id!r} is not the id of a bootstrap", bootstrap_id
         )
-    root, package_name = _import_domain(domain, bootstrap_id)
-    return _load_in(bootstrap_id, package_name, root, name)
+    path, package = _import_domain(domain_name, bootstrap_id)
+    domain = _read_domain(domain_name, path, package)
+    if offered_only and domain.offered is not None:
+        if name not in domain.offered:
+            raise UnknownBootstrapError(
+                f"{bootstrap_id!r} is not offered by the domain "
+                f"{domain_name!r}",
+                bootstrap_id,
+            )
+    return _find_id_place(domain, name)
 
 
-def _load_in(
-    bootstrap_id: str, package_name: str, package_root: Path, name: str
-) -> Bootstrap:
-    root = package_root / name
+def _find_id_place(domain: _Domain, name: str) -> _Place:
+    bootstrap_id = f"{domain.name}/{name}"
+    root = domain.root / name
     if not (root / "__init__.py").is_file():
         raise UnknownBootstrapError(
             f"no bootstrap {bootstrap_id!r}", bootstrap_id
         )
-    module = f"{package_name}.{name}"
-    return _make(bootstrap_id, root, _import(module, bootstrap_id), module)
+    return _Place(bootstrap_id, root, f"{domain.package}.{name}", domain)
+
+
+def _locate_path(reference: str | Path) -> _Place:
+    root = Path(reference).expanduser().resolve()
+    if not (root / "__init__.py").is_file():
+        raise UnknownBootstrapError(
+            f"{str(reference)!r} is not a bootstrap: no {root / '__init__.py'}",
+            root.name,
+        )
+    return _Place(root.name, root, None, None)
+
+
+_Opened = dict[tuple[str, Path], tuple[Bootstrap, list[str]]]
+"""The bootstraps opened by one load, by id and resolved directory: a
+descriptor is imported once however many ways lead to it, so the ways share
+one `Params` class."""
+
+
+def _load_place(place: _Place) -> Bootstrap:
+    """The bootstrap and its includes, recursively."""
+    opened: _Opened = {}
+    real = place.root.resolve()
+    bootstrap, refs = _open_once(place, real, opened)
+    return _load_includes(place, bootstrap, refs, ((place.id, real),), opened)
+
+
+def _open_once(
+    place: _Place, real: Path, opened: _Opened
+) -> tuple[Bootstrap, list[str]]:
+    key = (place.id, real)
+    if key not in opened:
+        opened[key] = _open(place)
+    return opened[key]
+
+
+def _load_includes(
+    place: _Place,
+    bootstrap: Bootstrap,
+    refs: list[str],
+    stack: tuple[tuple[str, Path], ...],
+    opened: _Opened,
+) -> Bootstrap:
+    """Fill `includes`; `stack` is the chain of the bootstraps being loaded,
+    each with its resolved directory, the includer last."""
+    includes = []
+    for ref in refs:
+        if place.domain is not None and is_path(ref):
+            chain = " -> ".join(bootstrap_id for bootstrap_id, _ in stack)
+            reason = (
+                f"INCLUDES names the path {ref!r}: a bootstrap of a domain "
+                "names ids only"
+            )
+            message = f"{chain}: {reason}"
+            raise BrokenBootstrapError(
+                message, place.id, reason if len(stack) == 1 else message
+            )
+        includes.append(_load_include(ref, place, stack, opened))
+    return replace(bootstrap, includes=tuple(includes))
+
+
+def _load_include(
+    ref: str,
+    includer: _Place,
+    stack: tuple[tuple[str, Path], ...],
+    opened: _Opened,
+) -> Bootstrap:
+    ids = [bootstrap_id for bootstrap_id, _ in stack]
+    path = None
+    if is_path(ref):
+        path = _resolve_include_path(includer.root, ref)
+        include_id = path.name
+    else:
+        include_id = ref
+    chain = " -> ".join([*ids, include_id])
+    with _wrap_with_chain(chain):
+        place = (
+            _locate_include_path(path, ref)
+            if path is not None
+            else _locate_id(ref, offered_only=False)
+        )
+    real = place.root.resolve()
+    if any(real == other for _, other in stack):
+        raise IncludeError(f"{chain}: a cycle of INCLUDES", None)
+    for other_id, other in stack:
+        if other in real.parents:
+            raise IncludeError(
+                f"{chain}: {include_id} lies inside {other_id}, its files "
+                "would be built twice",
+                None,
+            )
+        if real in other.parents:
+            raise IncludeError(
+                f"{chain}: {include_id} contains {other_id}, which would be "
+                "built as a file of it",
+                None,
+            )
+    with _wrap_with_chain(chain):
+        bootstrap, refs = _open_once(place, real, opened)
+    return _load_includes(
+        place, bootstrap, refs, (*stack, (place.id, real)), opened
+    )
+
+
+def _resolve_include_path(includer_root: Path, ref: str) -> Path:
+    """The directory a path include names: relative to the includer."""
+    return (includer_root / Path(ref).expanduser()).resolve()
+
+
+def _locate_include_path(root: Path, ref: str) -> _Place:
+    if not (root / "__init__.py").is_file():
+        raise UnknownBootstrapError(
+            f"{ref!r} is not a bootstrap: no {root / '__init__.py'}", root.name
+        )
+    return _Place(root.name, root, None, None)
+
+
+@contextmanager
+def _wrap_with_chain(chain: str) -> Iterator[None]:
+    """What fails while an include is located or imported is told with the
+    chain of ids that led to it (`a -> b`)."""
+    try:
+        yield
+    except UnknownBootstrapError as error:
+        raise IncludeError(f"{chain}: {error}", None) from error
+    except BrokenBootstrapError as error:
+        reason = f"{chain}: {error.reason}"
+        raise BrokenBootstrapError(reason, error.id, reason) from error
 
 
 def _import_domain(domain: str, bootstrap_id: str) -> tuple[Path, str]:
@@ -227,16 +430,45 @@ def _import_domain(domain: str, bootstrap_id: str) -> tuple[Path, str]:
     return Path(path), packages[0]
 
 
-def _load_by_path(reference: str | Path) -> Bootstrap:
-    root = Path(reference).expanduser().resolve()
-    bootstrap_id = root.name
-    if not (root / "__init__.py").is_file():
-        raise UnknownBootstrapError(
-            f"{str(reference)!r} is not a bootstrap: no {root / '__init__.py'}",
-            bootstrap_id,
+def _read_domain(domain: str, root: Path, package: str) -> _Domain:
+    """The `Params` and the `__all__` of the package of a domain. A bad one
+    is not raised here: it is `broken`, and breaks each bootstrap of the
+    domain that is opened."""
+    module = sys.modules[package]
+    params = getattr(module, "Params", None)
+    if params is not None:
+        if not (isinstance(params, type) and issubclass(params, Params)):
+            reason = f"the Params of {package} is no Params class"
+            return _Domain(domain, root, package, None, None, reason)
+        reserved = _find_reserved(params, package)
+        if reserved:
+            return _Domain(domain, root, package, None, None, reserved)
+    offered = None
+    if hasattr(module, "__all__"):
+        names = module.__all__
+        if not isinstance(names, (list, tuple)) or not all(
+            isinstance(name, str) for name in names
+        ):
+            reason = f"__all__ of {package} must be a list or tuple of str"
+            return _Domain(domain, root, package, params, None, reason)
+        offered = frozenset(names)
+    return _Domain(domain, root, package, params, offered)
+
+
+def _make_broken(bootstrap_id: str, reason: str) -> BrokenBootstrapError:
+    return BrokenBootstrapError(
+        f"{bootstrap_id}: {reason}", bootstrap_id, reason
+    )
+
+
+def _find_reserved(params: type[Params], place: str) -> str | None:
+    """The reason if `params` declares a reserved name."""
+    reserved = sorted(RESERVED & set(params.declared()))
+    if reserved:
+        return (
+            "reserved names of params: " + ", ".join(reserved) + f" in {place}"
         )
-    init = str(root / "__init__.py")
-    return _make(bootstrap_id, root, _import_path(root, bootstrap_id), init)
+    return None
 
 
 @contextmanager
@@ -297,38 +529,49 @@ def _broken(
     )
 
 
-def _make(
-    bootstrap_id: str, root: Path, descriptor: ModuleType, place: str
-) -> Bootstrap:
+def _open(place: _Place) -> tuple[Bootstrap, list[str]]:
+    """Import the descriptor and check it: the bootstrap without its
+    includes, and the references of `INCLUDES` still to be loaded."""
+    if place.module is None:
+        init = str(place.root / "__init__.py")
+        descriptor = _import_path(place.root, place.id)
+        where = init
+    else:
+        descriptor = _import(place.module, place.id)
+        where = place.module
     description = getattr(descriptor, "DESCRIPTION", None)
     if description is not None and not isinstance(description, str):
-        reason = (
+        raise _make_broken(
+            place.id,
             f"DESCRIPTION must be a str, not {type(description).__name__} "
-            f"in {place}"
-        )
-        raise BrokenBootstrapError(
-            f"{bootstrap_id}: {reason}", bootstrap_id, reason
+            f"in {where}",
         )
     if description is None:
         raise UnknownBootstrapError(
-            f"{bootstrap_id!r} is not a bootstrap: its descriptor has no "
+            f"{place.id!r} is not a bootstrap: its descriptor has no "
             "DESCRIPTION",
-            bootstrap_id,
+            place.id,
         )
     params = getattr(descriptor, "Params", None)
     if not (isinstance(params, type) and issubclass(params, Params)):
-        reason = f"no Params class in {place}"
-        raise BrokenBootstrapError(
-            f"{bootstrap_id}: {reason}", bootstrap_id, reason
-        )
-    reserved = sorted(RESERVED & set(params.declared()))
+        raise _make_broken(place.id, f"no Params class in {where}")
+    reserved = _find_reserved(params, where)
     if reserved:
-        reason = (
-            "reserved names of params: " + ", ".join(reserved) + f" in {place}"
+        raise _make_broken(place.id, reserved)
+    if place.domain is not None and place.domain.broken:
+        raise _make_broken(place.id, place.domain.broken)
+    refs = getattr(descriptor, "INCLUDES", ())
+    if not isinstance(refs, (list, tuple)) or not all(
+        isinstance(ref, str) for ref in refs
+    ):
+        raise _make_broken(
+            place.id, f"INCLUDES must be a list or tuple of str in {where}"
         )
-        raise BrokenBootstrapError(
-            f"{bootstrap_id}: {reason}", bootstrap_id, reason
-        )
-    return Bootstrap(
-        id=bootstrap_id, root=root, description=description, params=params
+    bootstrap = Bootstrap(
+        id=place.id,
+        root=place.root,
+        description=description,
+        params=params,
+        domain_params=place.domain.params if place.domain else None,
     )
+    return bootstrap, list(refs)

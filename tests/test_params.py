@@ -1,6 +1,8 @@
+import importlib.metadata
 import os
 import subprocess
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -14,6 +16,7 @@ from py_bootstrap.params import (
     check_value,
     computed,
     git_config,
+    pin,
 )
 from tests.helpers import (
     TstAuthor,
@@ -635,3 +638,120 @@ class GitConfigNotUtf8TestCase(unittest.TestCase):
             self.fail("git config that is not UTF-8 crashed")
 
         self.assertIsInstance(value, str)
+
+
+def fixed(version: str) -> Callable[[str], str]:
+    """A lookup of versions that gives `version` for any distribution."""
+    return lambda dist: version
+
+
+class PinTestCase(unittest.TestCase):
+    def test_a_release_is_pinned_to_its_minor(self) -> None:
+        cases = {
+            "1.2.3": ">=1.2.3,<1.3",
+            "0.11.0": ">=0.11.0,<0.12",
+            "10.20.30": ">=10.20.30,<10.21",
+        }
+
+        for version, expected in cases.items():
+            with self.subTest(version=version):
+                default = pin("kit", version=fixed(version))
+
+                self.assertEqual(default(Params()), expected)
+
+    def test_a_pre_post_or_local_release_is_pinned_as_the_release(
+        self,
+    ) -> None:
+        for version in ("1.2.3rc1", "1.2.3.post1", "1.2.3+local"):
+            with self.subTest(version=version):
+                default = pin("kit", version=fixed(version))
+
+                self.assertEqual(default(Params()), ">=1.2.3,<1.3")
+
+    def test_the_lookup_gets_the_name_of_the_distribution(self) -> None:
+        asked: list[str] = []
+
+        def lookup(dist: str) -> str:
+            asked.append(dist)
+            return "1.2.3"
+
+        pin("my-kit", version=lookup)(Params())
+
+        self.assertEqual(asked, ["my-kit"])
+
+    def test_a_version_that_is_no_release_is_missing(self) -> None:
+        for version in ("dev", "1.2"):
+            with self.subTest(version=version):
+                default = pin("kit", version=fixed(version))
+
+                with self.assertRaises(errors.MissingValueError) as caught:
+                    default(Params())
+
+                self.assertIn("release", str(caught.exception))
+                self.assertIn(version, str(caught.exception))
+                self.assertNotIn("not installed", str(caught.exception))
+
+    def test_a_distribution_that_is_not_installed_is_missing(self) -> None:
+        def lookup(dist: str) -> str:
+            raise importlib.metadata.PackageNotFoundError(dist)
+
+        with self.assertRaises(errors.MissingValueError) as caught:
+            pin("no-such-dist", version=lookup)(Params())
+
+        self.assertIn("no-such-dist", str(caught.exception))
+        self.assertIn("not installed", str(caught.exception))
+        self.assertNotIn("release", str(caught.exception))
+
+    def test_the_option_wins_over_the_pin(self) -> None:
+        class KitParams(Params):
+            kit = Param(default=pin("kit", version=lambda dist: "1.2.3"))
+
+        self.assertEqual(KitParams().kit, ">=1.2.3,<1.3")
+        self.assertEqual(KitParams({"kit": ">=2"}).kit, ">=2")
+
+    def test_a_missing_pin_is_a_required_param(self) -> None:
+        def lookup(dist: str) -> str:
+            raise importlib.metadata.PackageNotFoundError(dist)
+
+        class KitParams(Params):
+            kit = Param(default=pin("kit", version=lookup))
+
+        with self.assertRaises(errors.MissingValueError) as caught:
+            KitParams().kit
+        silent = KitParams(silent=True)
+        silent.kit
+
+        self.assertEqual(caught.exception.name, "kit")
+        self.assertEqual(silent.missing, ["kit"])
+        self.assertEqual(KitParams({"kit": ">=2"}).kit, ">=2")
+
+
+class PinThroughParamTestCase(unittest.TestCase):
+    def test_a_default_that_pins_a_missing_distribution_says_so(self) -> None:
+        class KitParams(Params):
+            kit = Param(lambda params: pin("not-installed-dist-xyz")(params))
+
+        with self.assertRaises(errors.MissingValueError) as caught:
+            KitParams().kit
+
+        message = str(caught.exception)
+        self.assertIn("not installed", message)
+        self.assertIn("not-installed-dist-xyz", message)
+        self.assertEqual(caught.exception.name, "kit")
+        self.assertIsInstance(
+            caught.exception.__cause__, errors.MissingValueError
+        )
+
+    def test_a_derived_value_that_pins_a_missing_distribution_says_so(
+        self,
+    ) -> None:
+        class KitParams(Params):
+            @computed
+            def kit(self) -> str:
+                return pin("not-installed-dist-xyz")(self)
+
+        with self.assertRaises(errors.MissingValueError) as caught:
+            KitParams().kit
+
+        self.assertIn("not installed", str(caught.exception))
+        self.assertIn("not-installed-dist-xyz", str(caught.exception))
