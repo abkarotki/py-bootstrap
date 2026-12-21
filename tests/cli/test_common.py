@@ -19,8 +19,8 @@ class OptionTestCase(unittest.TestCase):
             author_email = Param("x")
             name = Param("x")
 
-        self.assertEqual(get_option_name(P.author_email), "--author-email")
-        self.assertEqual(get_option_name(P.name), "--name")
+        self.assertEqual(get_option_name(P.author_email.name), "--author-email")
+        self.assertEqual(get_option_name(P.name.name), "--name")
 
     def test_the_given_are_the_options_that_were_set(self) -> None:
         class P(NameParams):

@@ -35,13 +35,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     root_ns = build_parser().parse_args(args)
     configure(root_ns.verbosity)
-    command = COMMANDS[getattr(root_ns, CLI_COMMAND_NAME)]
+    name = getattr(root_ns, CLI_COMMAND_NAME)
+    command = COMMANDS[name]
     try:
         if not command.needs_reference:
             return command.run(root_ns, None)
         bootstrap = load(root_ns.reference)
         get_logger().info("loaded %s", bootstrap.id)
-        namespace = make_parser(bootstrap).parse_args(args)
+        namespace = make_parser(bootstrap, name).parse_args(args)
         return command.run(namespace, bootstrap)
     except BootstrapError as error:
         print(error, file=sys.stderr)

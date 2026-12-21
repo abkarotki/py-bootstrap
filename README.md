@@ -50,6 +50,14 @@ bootstrap list --output json    # a list of {"id", "description", "reason"}
 A bootstrap that cannot be loaded is shown as `BROKEN: <reason>`; `list`
 still exits with 0. From Python: `py_bootstrap.list_bootstraps()`.
 
+### Seeing what a bootstrap asks for
+```bash
+bootstrap describe ./my-bootstrap                 # params and files
+bootstrap describe ./my-bootstrap --output json   # the same, for a program
+```
+The required params, the optional ones with their defaults, and the files
+that would be written. From Python: `py_bootstrap.describe("./my-bootstrap")`.
+
 ### Generating a skeleton
 ```bash
 bootstrap build --dest=demo-app ./my-bootstrap --name=demo-app

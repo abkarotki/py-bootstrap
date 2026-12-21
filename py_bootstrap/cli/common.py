@@ -38,9 +38,19 @@ class Command:
     cli_formatter_cls: type[argparse.HelpFormatter] = argparse.HelpFormatter
 
 
-def get_option_name(param: Param) -> str:
-    """The CLI option of a param: `author_email` is `--author-email`."""
-    return "--" + param.name.replace("_", "-")
+def get_option_name(name: str) -> str:
+    """The CLI option of a param name: `author_email` is `--author-email`."""
+    return "--" + name.replace("_", "-")
+
+
+def get_param_help(cli_help: str, pattern: str) -> str:
+    """The help of a param: its `cli_help` and ` (pattern: <pattern>)`, the
+    parts that are empty dropped, joined by one space."""
+    return " ".join(
+        part
+        for part in (cli_help, f"(pattern: {pattern})" if pattern else "")
+        if part
+    )
 
 
 def read_params(

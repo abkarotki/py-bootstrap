@@ -57,7 +57,7 @@ section on flows).
 
 `docs/concepts/architecture.md` is the short map; the accepted design with its rules and
 contracts is `docs/design/bootstraps/README.md` (its `prototype/` is a model, never imported
-by the package). Slices 1 and 2 of the 1.0 redesign are in: the core, `build` and `list`; `describe`,
+by the package). Slices 1 to 3 of the 1.0 redesign are in: the core, `build`, `list` and `describe`;
 `export`, `INCLUDES`, domain `Params`, `__all__`, `pin` and `py_bootstrap.testing` come in
 later slices (`pin` raises `NotImplementedError`). The package ships no bootstraps.
 
@@ -71,6 +71,8 @@ later slices (`pin` raises `NotImplementedError`). The package ships no bootstra
 - `bootstrap`: `Bootstrap`, `SourceFile`, `collect_files`; `plan`: `make_plan` checks and
   renders everything before the first write (error order in the design, "Contracts of the
   core"), `apply_plan` writes, `describe`/`diagnose` report; `build`: the Python API.
+- `describe`: `describe(reference)` and `describe_bootstrap(bootstrap)`, the dict of
+  `plan.describe` plus `id` and `description` (the JSON of `bootstrap describe`).
 - `log`: the one logger of the package, `get_logger()`, and `configure`, the
   stderr setup that `main` calls once; the other modules only write to it.
 - `discovery`: domains are entry points of the group `py_bootstrap`; a bootstrap is a
@@ -80,7 +82,7 @@ later slices (`pin` raises `NotImplementedError`). The package ships no bootstra
   what fails.
 - `cli/`: the CLI package, in layers; `__init__` only re-exports. `common`: `Command` (data)
   and a param as an option (`get_option_name`, `regexp_validator`, `read_params`). One module
-  per command (`building`, `listing`: `prepare_cli_parser`, `run` and its `COMMAND`) on top
+  per command (`building`, `describing`, `listing`: `prepare_cli_parser`, `run` and its `COMMAND`) on top
   of it. `parsers`: `COMMANDS`, the map of name to `Command` (a name lives only as a key of
   the map; a new command is a module and one entry), and the parsers: phase 1
   (`build_parser()`) reads the command and the reference (rest of the line is

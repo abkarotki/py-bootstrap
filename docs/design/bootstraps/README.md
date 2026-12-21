@@ -496,10 +496,36 @@ a candidate is a subdirectory with an `__init__.py` whose name matches
 
 ```json
 {"id": "ingots/entity", "description": "...",
- "required": [{"name": "name", "cli_help": "kebab or snake case"}],
- "optional": [{"name": "description", "default": ""}],
+ "required": [{"name": "name", "pattern": "[a-z]+", "cli_help": "kebab or snake case"}],
+ "optional": [{"name": "description", "pattern": "", "cli_help": "one line", "default": ""}],
  "files": ["@PYTHON_NAME@.py"]}
 ```
+
+`default` is the string of a plain default and `null` for one derived by a
+function: its value is not shown, the `cli_help` of the param says how it is
+derived. The params and the files are those of `plan.describe`, in its order,
+and that runs the functions to tell `required` from `optional` (the same as
+`build --help`), so the output is true for this machine: `author` is
+required where there is no git config.
+
+Text form (`--output text`, the default): the id, the description as written
+but stripped at its end (an empty one gives no line), then the sections
+`required:`, `optional:` and `files:` that are not empty, each after a blank
+line. A param is `  --kebab-name  <text>`, the names padded to the longest of
+its section; the text is the `cli_help`, ` (pattern: <pattern>)` if it has one
+and, in `optional:`, ` (default: <repr>)` for a plain default (`''`, `'x'`,
+`"it's"`: one line whatever the value), the parts that are not empty joined by
+one space; with no text at all it is the bare name, no trailing spaces. A file
+is its path indented by two spaces, as a param is. JSON
+keeps the description whole and its keys in the order of the example.
+
+A default that does not match its own `pattern` is a mistake of the
+bootstrap; `describe` reports it as it is (the probe is silent and checks no
+pattern) and `build` fails on it. Finding it is the job of
+`py_bootstrap.testing` (slice 7), not of `describe`.
+
+A bootstrap that cannot be loaded, or a
+placeholder that is not declared, is an error with exit code 1, as in `build`.
 
 The agent calls `describe`, then `build`, and writes the meaningful part
 alone, instead of generating the skeleton token by token.

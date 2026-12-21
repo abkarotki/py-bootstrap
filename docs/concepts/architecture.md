@@ -57,13 +57,19 @@ pattern as a whole.
 `build`
 : The Python API: load, plan, write.
 
+`describe`
+: The Python API: what a bootstrap asks for, as a dict (`describe`); the
+  CLI command `describe` prints it as text or JSON.
+
 `cli`
 : The two-phase command line: the first phase reads the command and the
   reference, the second loads that one bootstrap and adds its params as
   options. Building the parser imports no plugin. One module per command
   and the map `COMMANDS` that the parsers and `main` both go through.
   `list` is the one command that imports every domain and bootstrap: it
-  prints them with `--output text` or `json`, a broken one with its reason.
+  prints them with `--output text` or `json`, a broken one with its reason;
+  `describe` prints the params and the files of one bootstrap (`--output
+  text|json`).
 
 `__main__`
 : `main`, the entry of the script `bootstrap` and of
