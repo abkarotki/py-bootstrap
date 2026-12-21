@@ -2,32 +2,35 @@
 
     bootstrap [-v | -vv | --verbosity=N] build [--dest DIR] [--force]
               [--dry-run] <bootstrap> [<params>]
+    bootstrap [-v | -vv | --verbosity=N] list [--output FORMAT]
 
 `<bootstrap>` is an id (`py/library`) or a path (begins with `./`, `../`, `/`
 or `~`; see `py_bootstrap.discovery.is_path`).
 
 Two phases of parsing: the static part first (the command, the options of
 `build`, the id), then the target is loaded and its params are added to a
-parser that reads the rest of the line. Nothing but the target is imported.
+parser that reads the rest of the line. Only the target (its domain and
+includes) is imported; `list` alone imports every domain and bootstrap.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import re
 import sys
 from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
+from typing import Literal
 
 from py_bootstrap.bootstrap import Bootstrap, compose_params
-from py_bootstrap.discovery import load
+from py_bootstrap.discovery import LOGGER, Listed, list_bootstraps, load
 from py_bootstrap.errors import BootstrapError
 from py_bootstrap.params import Param
 from py_bootstrap.plan import OnConflict, apply_plan, describe, make_plan
 
-LOGGER = "py_bootstrap"
 LEVELS = (logging.WARNING, logging.INFO, logging.DEBUG)
 COMMAND = "_command"
 HELP_OF_PARAMS = (
@@ -72,8 +75,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     It has the global `-v`/`--verbosity` (WARNING by default, `-v` or
     `--verbosity=1` INFO, `-vv` or `--verbosity=2` DEBUG, more is DEBUG)
-    and a sub-parser per command (now `build`; `list`, `describe`,
-    `export` join it slice by slice). The sub-parser `build` has `--dest`
+    and a sub-parser per command (now `build` and `list`; `describe` and
+    `export` join it slice by slice). The sub-parser `list` has `--output`
+    (`text`, the default, or `json`; anything else is a usage error) and no
+    more: it takes no reference and loads nothing while the parser is
+    built. The sub-parser `build` has `--dest`
     (default the current directory), `--force`, `--skip-existing` (the
     two exclude each other: a mutually exclusive group, a usage error),
     `--dry-run`, the `<bootstrap>` reference, and takes the rest of the
@@ -82,6 +88,48 @@ def build_parser() -> argparse.ArgumentParser:
     and what `sphinx-argparse` renders.
     """
     return _make_parser(None)
+
+
+def format_listing(
+    listed: Sequence[Listed], output: Literal["text", "json"]
+) -> str:
+    """The text of `bootstrap list` for entries already sorted, with no
+    trailing newline; empty for no entries in the text form, `[]` in JSON.
+
+    Text: one line per entry, `id`, two spaces, the description stripped
+    and cut to its first line (an empty one gives the bare id, no padding);
+    the ids padded to the longest; a broken one has `BROKEN: <first line
+    of the reason>` in place of the description. JSON: `json.dumps`
+    with `indent=2` and `ensure_ascii=False` of a list of
+    `{"id", "description", "reason"}`.
+    """
+    if output == "json":
+        return json.dumps(
+            [
+                {
+                    "id": item.id,
+                    "description": item.description,
+                    "reason": item.reason,
+                }
+                for item in listed
+            ],
+            indent=2,
+            ensure_ascii=False,
+        )
+    width = max((len(item.id) for item in listed), default=0)
+    lines = []
+    for item in listed:
+        if item.reason is None:
+            text = _cut_to_first_line(item.description)
+        else:
+            text = f"BROKEN: {_cut_to_first_line(item.reason)}"
+        lines.append(f"{item.id:<{width}}  {text}" if text else item.id)
+    return "\n".join(lines)
+
+
+def _cut_to_first_line(text: str) -> str:
+    lines = text.strip().splitlines()
+    return lines[0].strip() if lines else ""
 
 
 def build_target_parser(reference: str) -> argparse.ArgumentParser:
@@ -111,6 +159,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     `--dry-run` prints the files that would be written, one path per line,
     and writes nothing.
+
+    `list` loads no reference and parses the line once: it prints
+    `format_listing(list_bootstraps(), root_ns.output)` and a newline, and
+    nothing at all for an empty text listing, and gives 0 even if entries
+    are broken. `-v` adds an INFO line per domain, imported or not.
     """
     args = list(sys.argv[1:] if argv is None else argv)
     root_ns = build_parser().parse_args(args)
@@ -118,6 +171,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     handlers = list(logger.handlers)
     _set_verbosity(logger, root_ns.verbosity)
     try:
+        if getattr(root_ns, COMMAND) == "list":
+            return _run_list(root_ns)
         bootstrap = load(root_ns.reference)
         logger.info("loaded %s", bootstrap.id)
         namespace = _make_parser(bootstrap).parse_args(args)
@@ -163,6 +218,15 @@ def _make_parser(bootstrap: Bootstrap | None) -> argparse.ArgumentParser:
         dest=COMMAND, required=True, metavar="command"
     )
     _add_build(commands, bootstrap)
+    list_parser = commands.add_parser(
+        "list", help="list the installed bootstraps"
+    )
+    list_parser.add_argument(
+        "--output",
+        choices=("text", "json"),
+        default="text",
+        help="the format of the list (default: text)",
+    )
     return parser
 
 
@@ -240,6 +304,13 @@ def _add_build(
             *shown,
         ]
     ).replace("%", "%%")
+
+
+def _run_list(namespace: argparse.Namespace) -> int:
+    text = format_listing(list_bootstraps(), namespace.output)
+    if text:
+        print(text)
+    return 0
 
 
 def _run_build(bootstrap: Bootstrap, namespace: argparse.Namespace) -> int:

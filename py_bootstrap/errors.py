@@ -40,8 +40,8 @@ class UnknownBootstrapError(BootstrapError):
 class BrokenBootstrapError(BootstrapError):
     """A bootstrap or its domain cannot be loaded; `reason` says why.
 
-    Raised only for the target of a command: a broken plugin does not
-    break the commands of the others.
+    Raised for the target of a command: a broken plugin does not break the
+    commands of the others; `list` reports it as data instead of raising.
 
     `args`: message, id, reason.
     """

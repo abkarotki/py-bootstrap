@@ -42,6 +42,14 @@ bootstrap build --help
 bootstrap build ./my-bootstrap --help   # the params of that bootstrap
 ```
 
+### Finding the installed bootstraps
+```bash
+bootstrap list           # an id and a description per line
+bootstrap list --output json    # a list of {"id", "description", "reason"}
+```
+A bootstrap that cannot be loaded is shown as `BROKEN: <reason>`; `list`
+still exits with 0. From Python: `py_bootstrap.list_bootstraps()`.
+
 ### Generating a skeleton
 ```bash
 bootstrap build --dest=demo-app ./my-bootstrap --name=demo-app

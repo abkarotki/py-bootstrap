@@ -1,7 +1,7 @@
 # API reference
 
 Generated from source docstrings. This is aimed at **extending** `py-bootstrap`
-(the `build` function, params of a bootstrap) rather than at
+(the `build` and `list_bootstraps` functions, params of a bootstrap) rather than at
 end users of the `bootstrap` command.
 
 ```{toctree}

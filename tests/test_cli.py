@@ -1,6 +1,7 @@
 import argparse
 import contextlib
 import io
+import json
 import logging
 import os
 import sys
@@ -12,18 +13,23 @@ from py_bootstrap import errors
 from py_bootstrap.cli import (
     build_parser,
     build_target_parser,
+    format_listing,
     get_option_name,
     main,
     read_params,
     regexp_validator,
 )
+from py_bootstrap.discovery import Listed
 from py_bootstrap.params import NameParams, Param, Params
 from tests.helpers import (
     FIXTURES,
     forbid_entry_points,
     isolate_git,
     isolate_logging,
+    make_domain_package,
+    make_pathless_domain,
     make_tmp,
+    patch_entry_points,
     purge_path_modules,
     use_domains,
     write_bootstrap,
@@ -1012,3 +1018,477 @@ class HelpAndLineTestCase(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertEqual((dest / "a.txt").read_text(), "[]")
+
+
+LISTED = [
+    Listed("ingots/entity", "An entity of the ingots.", None),
+    Listed("ingots/old", "", "no Params class in ingots.old"),
+    Listed("x/y", "Short", None),
+]
+
+
+class ListParserTestCase(unittest.TestCase):
+    def test_list_has_the_text_output_by_default(self) -> None:
+        parser = build_parser()
+
+        self.assertEqual(parser.parse_args(["list"]).output, "text")
+        self.assertEqual(
+            parser.parse_args(["list", "--output", "text"]).output, "text"
+        )
+        self.assertEqual(
+            parser.parse_args(["list", "--output", "json"]).output, "json"
+        )
+        self.assertEqual(
+            parser.parse_args(["list", "--output=json"]).output, "json"
+        )
+
+    def test_another_output_is_a_usage_error(self) -> None:
+        for value in ("pretty", "JSON", ""):
+            with self.subTest(value=value):
+                code, out, err = run_exit(["list", "--output", value])
+
+                self.assertEqual(code, 2)
+                self.assertEqual(out, "")
+                self.assertIn("--output", err)
+                self.assertIn("invalid choice", err)
+
+    def test_the_old_json_flag_is_gone(self) -> None:
+        code, _, err = run_exit(["list", "--json"])
+
+        self.assertEqual(code, 2)
+        self.assertIn("unrecognized arguments", err)
+
+    def test_a_missing_value_of_output_is_a_usage_error(self) -> None:
+        code, _, err = run_exit(["list", "--output"])
+
+        self.assertEqual(code, 2)
+        self.assertIn("expected one argument", err)
+
+    def test_list_takes_no_reference(self) -> None:
+        code, _, err = run_exit(["list", "ingots/entity"])
+
+        self.assertEqual(code, 2)
+        self.assertIn("unrecognized", err)
+
+    def test_list_has_no_option_of_build(self) -> None:
+        for option in ("--dest", "--force", "--dry-run"):
+            with self.subTest(option=option):
+                code, _, err = run_exit(["list", option])
+
+                self.assertEqual(code, 2)
+                self.assertIn("unrecognized arguments", err)
+
+    def test_the_help_of_list_shows_the_output_choices(self) -> None:
+        code, out, _ = run_exit(["list", "--help"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("--output", out)
+        self.assertIn("text", out)
+        self.assertIn("json", out)
+        self.assertNotIn("--json", out)
+
+    def test_the_help_of_the_tool_names_list(self) -> None:
+        _, out, _ = run_exit(["--help"])
+
+        commands = out.split("positional arguments:")[1].split("options:")[0]
+        self.assertRegex(commands, r"(?m)^\s+list\s+\S")
+
+    def test_building_the_parser_loads_no_plugin_for_list(self) -> None:
+        use_domains(self, [("explodes", "tstdom_explodes")])
+        forbid_entry_points(self)
+
+        build_parser().parse_args(["list", "--output", "json"])
+
+        self.assertNotIn("tstdom_explodes", sys.modules)
+
+
+class FormatListingTestCase(unittest.TestCase):
+    def test_a_line_per_entry_with_the_ids_padded_to_the_longest(self) -> None:
+        text = format_listing(LISTED, "text")
+
+        self.assertEqual(
+            text,
+            "ingots/entity  An entity of the ingots.\n"
+            "ingots/old     BROKEN: no Params class in ingots.old\n"
+            "x/y            Short",
+        )
+
+    def test_there_is_no_trailing_newline(self) -> None:
+        self.assertFalse(format_listing(LISTED, "text").endswith("\n"))
+        self.assertFalse(format_listing(LISTED, "json").endswith("\n"))
+
+    def test_one_entry_has_the_id_two_spaces_and_the_description(self) -> None:
+        text = format_listing([Listed("a/b", "Thing", None)], "text")
+
+        self.assertEqual(text, "a/b  Thing")
+
+    def test_a_broken_entry_has_the_reason_in_place_of_the_description(
+        self,
+    ) -> None:
+        text = format_listing([Listed("ingots", "", "cannot import")], "text")
+
+        self.assertEqual(text, "ingots  BROKEN: cannot import")
+
+    def test_the_padding_follows_a_broken_entry_too(self) -> None:
+        text = format_listing(
+            [Listed("a", "", "why"), Listed("a/long", "D", None)], "text"
+        )
+
+        self.assertEqual(text, "a       BROKEN: why\na/long  D")
+
+    def test_the_first_line_of_a_description_is_stripped_again(self) -> None:
+        text = format_listing([Listed("a/b", "Title   \nmore", None)], "text")
+
+        self.assertEqual(text, "a/b  Title")
+
+    def test_the_first_line_of_a_reason_is_stripped_again(self) -> None:
+        text = format_listing([Listed("a", "", "x  \ny")], "text")
+
+        self.assertEqual(text, "a  BROKEN: x")
+
+    def test_a_non_ascii_description_is_written_as_it_is(self) -> None:
+        text = format_listing([Listed("a/b", "Caf\u00e9 \u2713", None)], "text")
+
+        self.assertEqual(text, "a/b  Caf\u00e9 \u2713")
+
+    def test_json_keeps_non_ascii_text_raw(self) -> None:
+        text = format_listing([Listed("a/b", "Caf\u00e9 \u2713", None)], "json")
+
+        self.assertIn("Caf\u00e9 \u2713", text)
+        self.assertNotIn("\\u00e9", text)
+
+    def test_a_description_is_cut_to_its_first_line_in_text(self) -> None:
+        cases = {
+            "First\nsecond": "a/b  First",
+            "\nsecond": "a/b  second",
+            "  x  \n": "a/b  x",
+        }
+        for description, expected in cases.items():
+            with self.subTest(description=description):
+                text = format_listing(
+                    [Listed("a/b", description, None)], "text"
+                )
+
+                self.assertEqual(text, expected)
+
+    def test_an_empty_description_is_the_bare_id_without_padding(self) -> None:
+        for description in ("", "   \n"):
+            with self.subTest(description=description):
+                text = format_listing(
+                    [
+                        Listed("a/b", description, None),
+                        Listed("a/longer", "D", None),
+                    ],
+                    "text",
+                )
+
+                self.assertEqual(text, "a/b\na/longer  D")
+
+    def test_a_reason_is_cut_to_its_first_line_in_text_and_whole_in_json(
+        self,
+    ) -> None:
+        entry = Listed("a/b", "", "cannot import a.b: boom\nline two")
+
+        self.assertEqual(
+            format_listing([entry], "text"),
+            "a/b  BROKEN: cannot import a.b: boom",
+        )
+        self.assertEqual(
+            json.loads(format_listing([entry], "json"))[0]["reason"],
+            "cannot import a.b: boom\nline two",
+        )
+
+    def test_no_entry_is_an_empty_text(self) -> None:
+        self.assertEqual(format_listing([], "text"), "")
+
+    def test_the_order_of_the_entries_is_kept(self) -> None:
+        text = format_listing(
+            [Listed("b/x", "B", None), Listed("a/x", "A", None)], "text"
+        )
+
+        self.assertEqual(text, "b/x  B\na/x  A")
+
+    def test_json_is_a_list_of_id_description_and_reason(self) -> None:
+        text = format_listing(LISTED, "json")
+
+        self.assertEqual(
+            json.loads(text),
+            [
+                {
+                    "id": "ingots/entity",
+                    "description": "An entity of the ingots.",
+                    "reason": None,
+                },
+                {
+                    "id": "ingots/old",
+                    "description": "",
+                    "reason": "no Params class in ingots.old",
+                },
+                {"id": "x/y", "description": "Short", "reason": None},
+            ],
+        )
+
+    def test_json_is_indented_by_two_with_null_for_no_reason(self) -> None:
+        text = format_listing([Listed("a/b", "Thing", None)], "json")
+
+        self.assertEqual(
+            text,
+            "[\n"
+            "  {\n"
+            '    "id": "a/b",\n'
+            '    "description": "Thing",\n'
+            '    "reason": null\n'
+            "  }\n"
+            "]",
+        )
+
+    def test_json_keeps_the_order_of_the_entries(self) -> None:
+        text = format_listing(
+            [Listed("b/x", "B", None), Listed("a/x", "A", None)], "json"
+        )
+
+        self.assertEqual([e["id"] for e in json.loads(text)], ["b/x", "a/x"])
+
+    def test_json_of_no_entry_is_an_empty_list(self) -> None:
+        self.assertEqual(format_listing([], "json"), "[]")
+
+    def test_a_description_with_quotes_survives_json(self) -> None:
+        text = format_listing([Listed("a/b", 'say "hi"\n', None)], "json")
+
+        self.assertEqual(json.loads(text)[0]["description"], 'say "hi"\n')
+
+
+GOOD_AND_OTHER = [("good", "tstdom_good"), ("other", "tstdom_other")]
+
+
+class MainListTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        isolate_logging(self)
+
+    def test_the_text_is_on_stdout_with_a_newline(self) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+        code, out, err = run(["list"])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertTrue(out.endswith("\n"))
+        self.assertFalse(out.endswith("\n\n"))
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 5)
+        self.assertEqual(
+            lines[0],
+            "good/broken    BROKEN: "
+            "cannot import tstdom_good.broken: RuntimeError: boom",
+        )
+        self.assertEqual(lines[1], "good/entity    Entity of a domain")
+        self.assertEqual(
+            lines[2],
+            "good/noparams  BROKEN: no Params class in tstdom_good.noparams",
+        )
+        self.assertEqual(lines[3], "good/other     A bootstrap with no params")
+        self.assertEqual(lines[4], "other/thing    A thing")
+
+    def test_json_is_on_stdout_with_a_newline(self) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+        code, out, err = run(["list", "--output", "json"])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertTrue(out.endswith("]\n"))
+        self.assertFalse(out.endswith("\n\n"))
+        data = json.loads(out)
+        self.assertEqual(
+            [e["id"] for e in data],
+            [
+                "good/broken",
+                "good/entity",
+                "good/noparams",
+                "good/other",
+                "other/thing",
+            ],
+        )
+        by_id = {e["id"]: e for e in data}
+        self.assertEqual(
+            by_id["good/entity"],
+            {
+                "id": "good/entity",
+                "description": "Entity of a domain",
+                "reason": None,
+            },
+        )
+        self.assertEqual(by_id["good/broken"]["description"], "")
+        self.assertEqual(
+            by_id["good/broken"]["reason"],
+            "cannot import tstdom_good.broken: RuntimeError: boom",
+        )
+        self.assertEqual(
+            out, json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        )
+
+    def test_it_exits_zero_whatever_is_broken(self) -> None:
+        use_domains(
+            self,
+            [
+                ("explodes", "tstdom_explodes"),
+                ("good", "tstdom_good"),
+                ("x", "json.decoder"),
+                ("dup", "tstdom_other"),
+                ("dup", "tstdom_empty"),
+            ],
+        )
+
+        for argv in (["list"], ["list", "--output", "json"]):
+            with self.subTest(argv=argv):
+                code, out, _ = run(argv)
+
+                self.assertEqual(code, 0)
+                self.assertIn("explodes", out)
+                self.assertIn("good/entity", out)
+
+    def test_no_domain_prints_nothing_in_text(self) -> None:
+        use_domains(self, [])
+
+        code, out, err = run(["list"])
+
+        self.assertEqual((code, out, err), (0, "", ""))
+
+    def test_a_domain_with_no_bootstrap_prints_nothing_in_text(self) -> None:
+        use_domains(self, [("empty", "tstdom_empty")])
+
+        self.assertEqual(run(["list"]), (0, "", ""))
+
+    def test_no_domain_prints_an_empty_list_in_json(self) -> None:
+        use_domains(self, [])
+
+        code, out, err = run(["list", "--output", "json"])
+
+        self.assertEqual((code, out, err), (0, "[]\n", ""))
+
+    def test_the_verbosity_option_goes_before_the_command(self) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+        code, out, _ = run(["-v", "list"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("good/entity", out)
+
+    def test_info_logs_a_line_per_domain_imported_to_stderr(self) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+        code, out, err = run(["-v", "list"])
+
+        self.assertEqual(code, 0)
+        lines = err.splitlines()
+        for line in lines:
+            self.assertTrue(line.startswith("INFO: "), line)
+        self.assertEqual(len([x for x in lines if "good" in x]), 1, err)
+        self.assertEqual(len([x for x in lines if "other" in x]), 1, err)
+        self.assertNotIn("INFO", out)
+
+    def test_a_domain_that_fails_has_one_info_line_too(self) -> None:
+        use_domains(
+            self,
+            [
+                ("explodes", "tstdom_explodes"),
+                ("dup", "tstdom_good"),
+                ("dup", "tstdom_other"),
+            ],
+        )
+
+        code, _, err = run(["-v", "list"])
+
+        self.assertEqual(code, 0)
+        lines = err.splitlines()
+        for name in ("explodes", "dup"):
+            with self.subTest(domain=name):
+                self.assertEqual(len([x for x in lines if name in x]), 1, err)
+
+    def test_a_quiet_run_prints_nothing_to_stderr(self) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+
+        self.assertEqual(run(["list"])[2], "")
+        self.assertEqual(run(["list", "--output", "json"])[2], "")
+
+    def test_stdout_of_json_has_no_log_lines_with_verbosity(self) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+        code, out, err = run(["-v", "list", "--output", "json"])
+
+        self.assertEqual(code, 0)
+        json.loads(out)
+        self.assertIn("INFO: ", err)
+
+
+class MainListPluginsTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        isolate_logging(self)
+
+    def test_a_domain_with_no_path_is_listed_as_broken(self) -> None:
+        make_pathless_domain(self, "tstdom_nopath")
+        patch_entry_points(self, [("dom", "tstdom_nopath")])
+
+        code, out, err = run(["list"])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out,
+            "dom  BROKEN: the domain package is not a directory: "
+            "tstdom_nopath\n",
+        )
+
+    def test_argparse_exits_of_phase_two_are_not_swallowed(self) -> None:
+        use_domains(self, [("exitdom", "tstdom_exits")])
+        dest = str(make_tmp(self) / "out")
+
+        for argv, expected in (
+            (["build", ENTITY, "--help"], 0),
+            (["build", "--dest", dest, ENTITY, "--name", "../x"], 2),
+        ):
+            with self.subTest(argv=argv):
+                code, _, _ = run_exit(argv)
+
+                self.assertEqual(code, expected)
+
+    def test_a_keyboard_interrupt_at_import_is_not_caught(self) -> None:
+        make_domain_package(
+            self, "tstdom_stop", {"stop": "raise KeyboardInterrupt\n"}
+        )
+        use_domains(self, [("stop", "tstdom_stop")])
+
+        with self.assertRaises(KeyboardInterrupt):
+            run(["list"])
+
+
+class MainBuildPluginExitTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        isolate_logging(self)
+
+    def test_a_domain_that_exits_at_import_is_an_error_and_not_an_exit(
+        self,
+    ) -> None:
+        use_domains(self, [("exitdom", "tstdom_exits")])
+
+        code, out, err = run(["build", "exitdom/anything"])
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("SystemExit: 3", err)
+
+    def test_a_bootstrap_of_a_domain_that_exits_at_import_is_an_error(
+        self,
+    ) -> None:
+        make_domain_package(
+            self, "tstdom_leaves", {"leaves": "import sys\nsys.exit(3)\n"}
+        )
+        use_domains(self, [("leaves", "tstdom_leaves")])
+
+        code, out, err = run(["build", "leaves/leaves"])
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("SystemExit: 3", err)
+
+    def test_a_bootstrap_by_path_that_exits_at_import_is_an_error(self) -> None:
+        code, out, err = run(["build", str(FIXTURES / "broken_exits")])
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("SystemExit: 3", err)
+
+    def test_a_keyboard_interrupt_at_import_is_not_caught(self) -> None:
+        with self.assertRaises(KeyboardInterrupt):
+            run(["build", str(FIXTURES / "broken_interrupt")])

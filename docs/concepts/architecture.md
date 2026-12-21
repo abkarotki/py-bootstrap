@@ -51,7 +51,8 @@ pattern as a whole.
 
 `discovery`
 : Finds domains through the entry-point group `py_bootstrap` and loads a
-  bootstrap by an id (`domain/name`) or by a path.
+  bootstrap by an id (`domain/name`) or by a path; `list_bootstraps`
+  imports every domain and reports what fails.
 
 `build`
 : The Python API: load, plan, write.
@@ -59,6 +60,8 @@ pattern as a whole.
 `cli`
 : The two-phase command line: the first phase reads the command and the
   reference, the second loads that one bootstrap and adds its params as
-  options. Building the parser imports no plugin.
+  options. Building the parser imports no plugin. `list` is the one command
+  that imports every domain and bootstrap: it prints them with
+  `--output text` or `json`, a broken one with its reason.
 
 See {doc}`../guides/distribute-bootstraps-as-a-plugin`.
