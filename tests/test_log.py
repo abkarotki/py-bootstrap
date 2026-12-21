@@ -29,7 +29,7 @@ class ConfigureTestCase(unittest.TestCase):
         ):
             with self.subTest(verbosity=verbosity):
                 log.configure(verbosity)
-                self.assertEqual(log.get_logger().level, level)
+                self.assertEqual(log.get_logger().getEffectiveLevel(), level)
 
     def test_it_logs_to_stderr_as_level_and_message(self) -> None:
         err = io.StringIO()
@@ -46,7 +46,14 @@ class ConfigureTestCase(unittest.TestCase):
             log.configure(2)
             log.get_logger().debug("once")
         self.assertEqual(err.getvalue(), "DEBUG: once\n")
-        self.assertEqual(len(log.get_logger().handlers), 1)
+        self.assertEqual(len(logging.getLogger().handlers), 1)
+
+    def test_the_lines_of_another_logger_are_shown_too(self) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            log.configure(1)
+            logging.getLogger("a_plugin").info("from a plugin")
+        self.assertEqual(err.getvalue(), "INFO: from a plugin\n")
 
 
 if __name__ == "__main__":
