@@ -4,6 +4,8 @@
               [--dry-run] <bootstrap> [<params>]
     bootstrap [-v | -vv | --verbosity=N] describe [--output FORMAT]
               <bootstrap>
+    bootstrap [-v | -vv | --verbosity=N] export [--dest DIR] [--force]
+              [--dry-run] <bootstrap>
     bootstrap [-v | -vv | --verbosity=N] list [--output FORMAT]
 
 `<bootstrap>` is an id (`py/library`) or a path (begins with `./`, `../`, `/`
@@ -24,13 +26,14 @@ from __future__ import annotations
 import argparse
 
 from py_bootstrap.bootstrap import Bootstrap
-from py_bootstrap.cli import building, describing, listing
+from py_bootstrap.cli import building, describing, exporting, listing
 from py_bootstrap.cli.common import CLI_COMMAND_NAME, Command
 from py_bootstrap.discovery import load
 
 COMMANDS: dict[str, Command] = {
     "build": building.COMMAND,
     "describe": describing.COMMAND,
+    "export": exporting.COMMAND,
     "list": listing.COMMAND,
 }
 
@@ -40,9 +43,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     It has the global `-v`/`--verbosity` (WARNING by default, `-v` or
     `--verbosity=1` INFO, `-vv` or `--verbosity=2` DEBUG, more is DEBUG)
-    and a sub-parser per command of `COMMANDS` (now `build`, `describe` and
-    `list`; `export` joins it slice by slice). The sub-parser `describe` has
-    `--output` (as `list`) and the `<bootstrap>` reference, and no params.
+    and a sub-parser per command of `COMMANDS` (`build`, `describe`,
+    `export` and `list`). The sub-parser `describe` has `--output` (as
+    `list`) and the `<bootstrap>` reference, and no params; `export` has
+    `--dest`, `--force`, `--dry-run` and the reference, and no params.
     The sub-parser `list` has `--output` (`text`, the default, or `json`;
     anything else is a usage error) and no more: it takes no reference and
     loads nothing while the parser is built. The sub-parser `build` has `--dest`

@@ -3,10 +3,12 @@ import unittest
 from pathlib import PurePosixPath
 
 from py_bootstrap.bootstrap import (
+    SYSTEM_NAMES,
     Bootstrap,
     SourceFile,
     collect_files,
     compose_params,
+    is_system_name,
     is_template,
 )
 from py_bootstrap.errors import BootstrapError
@@ -188,3 +190,146 @@ class ComposeParamsTestCase(unittest.TestCase):
         )
 
         self.assertIs(compose_params(bootstrap), Params)
+
+
+SYSTEM = [
+    ".DS_Store",
+    ".AppleDouble",
+    ".Spotlight-V100",
+    "__MACOSX",
+    "Thumbs.db",
+    "desktop.ini",
+    "$RECYCLE.BIN",
+    "System Volume Information",
+    ".directory",
+    "._x",
+    "._",
+    ".trash-1000",
+    ".Trash-1000",
+    ".trash-",
+    "THUMBS.DB",
+    "Desktop.INI",
+    ".ds_store",
+    "system volume information",
+]
+NOT_SYSTEM = [
+    ".git",
+    ".idea",
+    ".gitignore",
+    "dot-gitignore.tmpl",
+    ".environment",
+    "trash",
+    ".trash",
+    "a._b",
+    "__init__.py",
+    "x.py",
+]
+
+
+class IsSystemNameTestCase(unittest.TestCase):
+    def test_the_names_of_an_os_are_system_names(self) -> None:
+        for name in SYSTEM:
+            with self.subTest(name=name):
+                self.assertTrue(is_system_name(name))
+
+    def test_every_name_of_the_table_is_one_in_any_case(self) -> None:
+        for name in SYSTEM_NAMES:
+            for variant in (name, name.upper(), name.title()):
+                with self.subTest(name=variant):
+                    self.assertTrue(is_system_name(variant))
+
+    def test_the_names_of_the_tools_and_lookalikes_are_not(self) -> None:
+        for name in NOT_SYSTEM:
+            with self.subTest(name=name):
+                self.assertFalse(is_system_name(name))
+
+    def test_the_table_is_casefolded_frozen_and_has_the_listed_names(
+        self,
+    ) -> None:
+        self.assertIsInstance(SYSTEM_NAMES, frozenset)
+        self.assertEqual(SYSTEM_NAMES, {n.casefold() for n in SYSTEM_NAMES})
+        self.assertLessEqual(
+            {
+                ".ds_store",
+                ".appledouble",
+                ".spotlight-v100",
+                "__macosx",
+                "thumbs.db",
+                "desktop.ini",
+                "$recycle.bin",
+                "system volume information",
+                ".directory",
+            },
+            SYSTEM_NAMES,
+        )
+
+
+class CollectFilesSkipTestCase(unittest.TestCase):
+    def bootstrap(self, files: dict[str, str]) -> Bootstrap:
+        root = write_files(
+            make_tmp(self) / "entity", {"__init__.py": "", **files}
+        )
+        return Bootstrap(id="x/entity", root=root, description="An entity")
+
+    def test_system_files_and_directories_are_left_out_at_any_depth(
+        self,
+    ) -> None:
+        bootstrap = self.bootstrap(
+            {
+                "keep.txt": "k",
+                "pkg/keep.txt": "k",
+                ".DS_Store": "s",
+                "pkg/Thumbs.db": "s",
+                "other/THUMBS.DB": "s",
+                "._keep.txt": "s",
+                "__MACOSX/keep.txt": "s",
+                "pkg/.trash-1000/a": "s",
+                ".git/config": "kept",
+            }
+        )
+
+        files = collect_files(bootstrap)
+
+        self.assertEqual(
+            set(files),
+            {
+                PurePosixPath("keep.txt"),
+                PurePosixPath("pkg/keep.txt"),
+                PurePosixPath(".git/config"),
+            },
+        )
+
+    def test_the_descriptor_is_kept_on_request_only(self) -> None:
+        bootstrap = self.bootstrap(
+            {"a.txt": "a", "pkg/__init__.py": "", "__pycache__/x.pyc": "c"}
+        )
+
+        plain = collect_files(bootstrap)
+        with_descriptor = collect_files(bootstrap, with_descriptor=True)
+
+        self.assertEqual(
+            set(plain),
+            {PurePosixPath("a.txt"), PurePosixPath("pkg/__init__.py")},
+        )
+        self.assertEqual(
+            set(with_descriptor),
+            {
+                PurePosixPath("__init__.py"),
+                PurePosixPath("a.txt"),
+                PurePosixPath("pkg/__init__.py"),
+            },
+        )
+        self.assertEqual(
+            with_descriptor[PurePosixPath("__init__.py")].source,
+            bootstrap.root / "__init__.py",
+        )
+
+    def test_with_the_descriptor_system_names_are_still_left_out(self) -> None:
+        bootstrap = self.bootstrap({".DS_Store": "s", "a.txt": "a"})
+
+        files = collect_files(bootstrap, with_descriptor=True)
+
+        self.assertEqual(
+            set(files),
+            {PurePosixPath("__init__.py"), PurePosixPath("a.txt")},
+        )

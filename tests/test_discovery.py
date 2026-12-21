@@ -117,6 +117,36 @@ class LoadByPathTestCase(unittest.TestCase):
         self.assertEqual(load(second).description, "Second")
         self.assertEqual(load(first).description, "First")
 
+    def test_loading_leaves_no_bytecode_beside_the_bootstrap(self) -> None:
+        root = write_files(
+            make_tmp(self) / "x",
+            {
+                "__init__.py": (
+                    "from py_bootstrap.params import Params\n"
+                    "from . import helper\n\n"
+                    'DESCRIPTION = "A"\n\n\nclass Params(Params): ...\n'
+                ),
+                "helper.py": "VALUE = 1\n",
+            },
+        )
+
+        load(root)
+
+        self.assertEqual(list(root.rglob("__pycache__")), [])
+
+    def test_the_bytecode_switch_is_restored(self) -> None:
+        root = write_files(
+            make_tmp(self) / "x", {"__init__.py": "raise RuntimeError\n"}
+        )
+        before = sys.dont_write_bytecode
+
+        with self.assertRaises(errors.BrokenBootstrapError):
+            load(root)
+
+        self.assertEqual(sys.dont_write_bytecode, before)
+        load(FIXTURES / "entity")
+        self.assertEqual(sys.dont_write_bytecode, before)
+
     def test_a_directory_is_the_bootstrap_itself(self) -> None:
         bootstrap = load(FIXTURES / "entity")
 

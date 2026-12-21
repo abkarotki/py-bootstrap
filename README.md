@@ -58,6 +58,16 @@ bootstrap describe ./my-bootstrap --output json   # the same, for a program
 The required params, the optional ones with their defaults, and the files
 that would be written. From Python: `py_bootstrap.describe("./my-bootstrap")`.
 
+### Starting a bootstrap of your own
+```bash
+bootstrap export <domain>/<name>              # copies it to ./<name>
+bootstrap export <domain>/<name> --dest ./mine  # or where you want
+bootstrap build ./mine --name x               # the copy is a bootstrap itself
+```
+The bootstrap is copied as it is: templates not rendered, the descriptor
+`__init__.py` included. An existing file is an error, `--force` overwrites,
+`--dry-run` only lists. From Python: `py_bootstrap.export("<domain>/<name>")`.
+
 ### Generating a skeleton
 ```bash
 bootstrap build --dest=demo-app ./my-bootstrap --name=demo-app

@@ -419,3 +419,33 @@ class PublicApiTestCase(unittest.TestCase):
     def test_they_are_in_all(self) -> None:
         self.assertIn("list_bootstraps", py_bootstrap.__all__)
         self.assertIn("Listed", py_bootstrap.__all__)
+
+
+class BuildSystemFilesTestCase(unittest.TestCase):
+    def test_a_system_file_of_a_bootstrap_is_never_built(self) -> None:
+        root = write_bootstrap(
+            self,
+            {
+                "a.txt": "a",
+                "Thumbs.db": "s",
+                "docs/.DS_Store": "s",
+                "docs/b.txt": "b",
+                "__MACOSX/c.txt": "s",
+                "._a.txt": "s",
+            },
+        )
+        dest = make_tmp(self) / "out"
+
+        build(root, dest)
+
+        self.assertEqual(
+            sorted(
+                p.relative_to(dest).as_posix()
+                for p in dest.rglob("*")
+                if p.is_file()
+            ),
+            ["a.txt", "docs/b.txt"],
+        )
+        self.assertEqual(
+            py_bootstrap.describe(root)["files"], ["a.txt", "docs/b.txt"]
+        )

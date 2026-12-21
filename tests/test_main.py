@@ -7,6 +7,7 @@ import runpy
 import sys
 import unittest
 from collections.abc import Sequence
+from pathlib import Path
 from unittest import mock
 
 import py_bootstrap
@@ -1128,3 +1129,192 @@ class ModuleEntryTestCase(unittest.TestCase):
 
         self.assertEqual(caught.exception.code, 0)
         self.assertIn("usage: bootstrap", out.getvalue())
+
+
+EXPORT_NAMES = [
+    "@NAME@.py.tmpl",
+    "__init__.py",
+    "a.txt",
+    "a/c.txt",
+    "docs/a.txt",
+    "dot-x",
+]
+"""The files of the exported bootstrap in the order of their `as_posix()`
+text: `a.txt` before `a/c.txt`, as `Path` would not sort them."""
+
+
+class MainExportTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        isolate_logging(self)
+        self.root = write_bootstrap(
+            self,
+            {
+                "@NAME@.py.tmpl": "class @NAME@: ...\n",
+                "dot-x": "x\n",
+                "docs/a.txt": "a\n",
+                "a.txt": "a\n",
+                "a/c.txt": "c\n",
+            },
+            "name = Param()",
+        )
+        self.dest = make_tmp(self) / "out"
+
+    def test_an_export_prints_the_absolute_paths_sorted(self) -> None:
+        code, out, err = run(
+            ["export", "--dest", str(self.dest), str(self.root)]
+        )
+
+        self.assertEqual((code, err), (0, ""))
+        lines = out.splitlines()
+        self.assertEqual(lines, [str(self.dest / n) for n in EXPORT_NAMES])
+        self.assertTrue(all(Path(line).is_file() for line in lines))
+        self.assertEqual(
+            (self.dest / "@NAME@.py.tmpl").read_text(), "class @NAME@: ...\n"
+        )
+
+    def test_a_bootstrap_of_a_domain_goes_to_the_name_after_the_slash(
+        self,
+    ) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+        cwd = make_tmp(self)
+        chdir(self, cwd)
+
+        code, out, err = run(["export", "good/entity"])
+
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(str(cwd / "entity" / "__init__.py"), out.splitlines())
+
+    def test_a_dry_run_prints_the_paths_and_writes_nothing(self) -> None:
+        code, out, err = run(
+            ["export", "--dry-run", "--dest", str(self.dest), str(self.root)]
+        )
+
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(
+            out.splitlines(), [str(self.dest / n) for n in EXPORT_NAMES]
+        )
+        self.assertFalse(self.dest.exists())
+
+    def test_a_conflict_is_all_the_paths_on_stderr_and_exit_1(self) -> None:
+        write_files(self.dest, {"dot-x": "mine", "docs/a.txt": "mine"})
+
+        code, out, err = run(
+            ["export", "--dest", str(self.dest), str(self.root)]
+        )
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("dot-x", err)
+        self.assertIn("a.txt", err)
+        self.assertFalse((self.dest / "__init__.py").exists())
+        self.assertEqual((self.dest / "dot-x").read_text(), "mine")
+
+    def test_an_unknown_id_is_a_message_on_stderr_and_exit_1(self) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+        chdir(self, make_tmp(self))
+
+        code, out, err = run(["export", "good/nothing"])
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("good/nothing", err)
+
+    def test_a_broken_bootstrap_is_a_message_on_stderr_and_exit_1(self) -> None:
+        root = make_tmp(self) / "broken"
+        write_files(root, {"__init__.py": "raise RuntimeError('boom')\n"})
+
+        code, out, err = run(["export", "--dest", str(self.dest), str(root)])
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertNotEqual(err, "")
+        self.assertFalse(self.dest.exists())
+
+    def test_an_extra_positional_is_a_usage_error(self) -> None:
+        code, out, err = run_exit(
+            ["export", "--dest", str(self.dest), str(self.root), "extra"]
+        )
+
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("extra", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_a_param_of_the_bootstrap_is_a_usage_error(self) -> None:
+        code, _, _ = run_exit(
+            ["export", "--dest", str(self.dest), str(self.root), "--name", "x"]
+        )
+
+        self.assertEqual(code, 2)
+        self.assertFalse(self.dest.exists())
+
+    def test_the_help_works_without_a_reference(self) -> None:
+        code, out, _ = run_exit(["export", "--help"])
+
+        self.assertEqual(code, 0)
+        for option in ("--dest", "--force", "--dry-run"):
+            self.assertIn(option, out)
+
+    def test_it_is_in_the_help_of_the_tool(self) -> None:
+        code, out, _ = run_exit(["--help"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("export", out)
+
+    def test_verbosity_before_the_command_works(self) -> None:
+        code, out, _ = run(
+            ["-v", "export", "--dest", str(self.dest), str(self.root)]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.splitlines()), 6)
+
+    def test_the_copy_builds_as_the_original_through_main(self) -> None:
+        run(["export", "--dest", str(self.dest), str(self.root)])
+        out_a, out_b = make_tmp(self) / "a", make_tmp(self) / "b"
+
+        code_a, _, _ = run(
+            ["build", "--dest", str(out_a), str(self.root), "--name", "fish"]
+        )
+        code_b, _, _ = run(
+            ["build", "--dest", str(out_b), str(self.dest), "--name", "fish"]
+        )
+
+        self.assertEqual((code_a, code_b), (0, 0))
+        files_a = {
+            p.relative_to(out_a): p.read_bytes()
+            for p in out_a.rglob("*")
+            if p.is_file()
+        }
+        files_b = {
+            p.relative_to(out_b): p.read_bytes()
+            for p in out_b.rglob("*")
+            if p.is_file()
+        }
+        self.assertEqual(files_a, files_b)
+        self.assertEqual(
+            sorted(str(p) for p in files_b),
+            [".x", "a.txt", "a/c.txt", "docs/a.txt", "fish.py"],
+        )
+
+    def test_skip_existing_is_a_usage_error(self) -> None:
+        code, out, err = run_exit(
+            [
+                "export",
+                "--skip-existing",
+                "--dest",
+                str(self.dest),
+                str(self.root),
+            ]
+        )
+
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("--skip-existing", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_a_dest_inside_the_bootstrap_is_an_error_and_writes_nothing(
+        self,
+    ) -> None:
+        code, out, err = run(
+            ["export", "--dest", str(self.root / "copy"), str(self.root)]
+        )
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertNotEqual(err, "")
+        self.assertFalse((self.root / "copy").exists())

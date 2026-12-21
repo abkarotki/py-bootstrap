@@ -57,8 +57,8 @@ section on flows).
 
 `docs/concepts/architecture.md` is the short map; the accepted design with its rules and
 contracts is `docs/design/bootstraps/README.md` (its `prototype/` is a model, never imported
-by the package). Slices 1 to 3 of the 1.0 redesign are in: the core, `build`, `list` and `describe`;
-`export`, `INCLUDES`, domain `Params`, `__all__`, `pin` and `py_bootstrap.testing` come in
+by the package). Slices 1 to 4 of the 1.0 redesign are in: the core, `build`, `list`, `describe` and `export`;
+`INCLUDES`, domain `Params`, `__all__`, `pin` and `py_bootstrap.testing` come in
 later slices (`pin` raises `NotImplementedError`). The package ships no bootstraps.
 
 - `errors`: the `BootstrapError` family, no constructors: `args[0]` is the message, data in
@@ -73,6 +73,8 @@ later slices (`pin` raises `NotImplementedError`). The package ships no bootstra
   core"), `apply_plan` writes, `describe`/`diagnose` report; `build`: the Python API.
 - `describe`: `describe(reference)` and `describe_bootstrap(bootstrap)`, the dict of
   `plan.describe` plus `id` and `description` (the JSON of `bootstrap describe`).
+- `export`: `export(reference, dest)` and `export_bootstrap(bootstrap, dest)`, a bootstrap
+  copied as it is (descriptor included, no system files: `bootstrap.is_system_name`).
 - `log`: the one logger of the package, `get_logger()`, and `configure`, the
   stderr setup that `main` calls once; the other modules only write to it.
 - `discovery`: domains are entry points of the group `py_bootstrap`; a bootstrap is a

@@ -21,6 +21,8 @@ import importlib.metadata
 import importlib.util
 import re
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -237,9 +239,21 @@ def _load_by_path(reference: str | Path) -> Bootstrap:
     return _make(bootstrap_id, root, _import_path(root, bootstrap_id), init)
 
 
+@contextmanager
+def _without_bytecode() -> Iterator[None]:
+    """Importing a descriptor must leave no `__pycache__` beside it."""
+    keep = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        yield
+    finally:
+        sys.dont_write_bytecode = keep
+
+
 def _import(module: str, bootstrap_id: str) -> ModuleType:
     try:
-        return importlib.import_module(module)
+        with _without_bytecode():
+            return importlib.import_module(module)
     except (Exception, SystemExit) as error:
         raise _broken(bootstrap_id, module, error) from error
 
@@ -255,7 +269,8 @@ def _import_path(root: Path, bootstrap_id: str) -> ModuleType:
     loaded = importlib.util.module_from_spec(spec)
     sys.modules[module] = loaded
     try:
-        spec.loader.exec_module(loaded)
+        with _without_bytecode():
+            spec.loader.exec_module(loaded)
     except (Exception, SystemExit) as error:
         del sys.modules[module]
         raise _broken(bootstrap_id, str(init), error) from error
