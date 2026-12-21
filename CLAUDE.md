@@ -71,8 +71,8 @@ later slices (`pin` raises `NotImplementedError`). The package ships no bootstra
 - `bootstrap`: `Bootstrap`, `SourceFile`, `collect_files`; `plan`: `make_plan` checks and
   renders everything before the first write (error order in the design, "Contracts of the
   core"), `apply_plan` writes, `describe`/`diagnose` report; `build`: the Python API.
-- `log`: the one logger of the package, `get_logger()`, and `use_verbosity`, the
-  stderr setup that `cli.main` wraps a run in; the other modules only write to it.
+- `log`: the one logger of the package, `get_logger()`, and `configure`, the
+  stderr setup that `cli.main` calls once; the other modules only write to it.
 - `discovery`: domains are entry points of the group `py_bootstrap`; a bootstrap is a
   directory with an `__init__.py` holding `DESCRIPTION` and a `Params` class; an id is
   `domain/name`, a path begins with `./`, `../`, `/` or `~`. `list_bootstraps` is the one

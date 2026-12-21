@@ -27,7 +27,7 @@ from typing import Literal
 from py_bootstrap.bootstrap import Bootstrap, compose_params
 from py_bootstrap.discovery import Listed, list_bootstraps, load
 from py_bootstrap.errors import BootstrapError
-from py_bootstrap.log import use_verbosity
+from py_bootstrap.log import configure, get_logger
 from py_bootstrap.params import Param
 from py_bootstrap.plan import OnConflict, apply_plan, describe, make_plan
 
@@ -166,14 +166,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     args = list(sys.argv[1:] if argv is None else argv)
     root_ns = build_parser().parse_args(args)
+    configure(root_ns.verbosity)
     try:
-        with use_verbosity(root_ns.verbosity) as logger:
-            if getattr(root_ns, COMMAND) == "list":
-                return _run_list(root_ns)
-            bootstrap = load(root_ns.reference)
-            logger.info("loaded %s", bootstrap.id)
-            namespace = _make_parser(bootstrap).parse_args(args)
-            return _run_build(bootstrap, namespace)
+        if getattr(root_ns, COMMAND) == "list":
+            return _run_list(root_ns)
+        bootstrap = load(root_ns.reference)
+        get_logger().info("loaded %s", bootstrap.id)
+        namespace = _make_parser(bootstrap).parse_args(args)
+        return _run_build(bootstrap, namespace)
     except BootstrapError as error:
         print(error, file=sys.stderr)
         return 1

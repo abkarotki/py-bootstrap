@@ -15,7 +15,7 @@ class GetLoggerTestCase(unittest.TestCase):
         self.assertEqual(log.NAME, "py_bootstrap")
 
 
-class UseVerbosityTestCase(unittest.TestCase):
+class ConfigureTestCase(unittest.TestCase):
     def setUp(self) -> None:
         helpers.isolate_logging(self)
 
@@ -28,26 +28,25 @@ class UseVerbosityTestCase(unittest.TestCase):
             (9, logging.DEBUG),
         ):
             with self.subTest(verbosity=verbosity):
-                with log.use_verbosity(verbosity) as logger:
-                    self.assertIs(logger, log.get_logger())
-                    self.assertEqual(logger.level, level)
+                log.configure(verbosity)
+                self.assertEqual(log.get_logger().level, level)
 
     def test_it_logs_to_stderr_as_level_and_message(self) -> None:
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            with log.use_verbosity(1) as logger:
-                logger.info("hello %s", "there")
-                logger.debug("hidden")
+            log.configure(1)
+            log.get_logger().info("hello %s", "there")
+            log.get_logger().debug("hidden")
         self.assertEqual(err.getvalue(), "INFO: hello there\n")
 
-    def test_the_handlers_are_put_back_even_after_an_error(self) -> None:
-        logger = log.get_logger()
-        before = list(logger.handlers)
-        with self.assertRaises(RuntimeError):
-            with log.use_verbosity(2):
-                self.assertEqual(len(logger.handlers), 1)
-                raise RuntimeError("boom")
-        self.assertEqual(logger.handlers, before)
+    def test_a_second_call_does_not_double_the_lines(self) -> None:
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            log.configure(1)
+            log.configure(2)
+            log.get_logger().debug("once")
+        self.assertEqual(err.getvalue(), "DEBUG: once\n")
+        self.assertEqual(len(log.get_logger().handlers), 1)
 
 
 if __name__ == "__main__":
