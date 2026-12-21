@@ -60,8 +60,13 @@ pattern as a whole.
 `cli`
 : The two-phase command line: the first phase reads the command and the
   reference, the second loads that one bootstrap and adds its params as
-  options. Building the parser imports no plugin. `list` is the one command
-  that imports every domain and bootstrap: it prints them with
-  `--output text` or `json`, a broken one with its reason.
+  options. Building the parser imports no plugin. One module per command
+  and the map `COMMANDS` that the parsers and `main` both go through.
+  `list` is the one command that imports every domain and bootstrap: it
+  prints them with `--output text` or `json`, a broken one with its reason.
+
+`__main__`
+: `main`, the entry of the script `bootstrap` and of
+  `python -m py_bootstrap`.
 
 See {doc}`../guides/distribute-bootstraps-as-a-plugin`.
