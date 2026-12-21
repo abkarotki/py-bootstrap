@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import logging
 import re
 import sys
 from collections.abc import Mapping, Sequence
@@ -26,12 +25,12 @@ from pathlib import Path
 from typing import Literal
 
 from py_bootstrap.bootstrap import Bootstrap, compose_params
-from py_bootstrap.discovery import LOGGER, Listed, list_bootstraps, load
+from py_bootstrap.discovery import Listed, list_bootstraps, load
 from py_bootstrap.errors import BootstrapError
+from py_bootstrap.log import use_verbosity
 from py_bootstrap.params import Param
 from py_bootstrap.plan import OnConflict, apply_plan, describe, make_plan
 
-LEVELS = (logging.WARNING, logging.INFO, logging.DEBUG)
 COMMAND = "_command"
 HELP_OF_PARAMS = (
     "params depend on the bootstrap: `bootstrap build <bootstrap> --help`"
@@ -167,29 +166,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     """
     args = list(sys.argv[1:] if argv is None else argv)
     root_ns = build_parser().parse_args(args)
-    logger = logging.getLogger(LOGGER)
-    handlers = list(logger.handlers)
-    _set_verbosity(logger, root_ns.verbosity)
     try:
-        if getattr(root_ns, COMMAND) == "list":
-            return _run_list(root_ns)
-        bootstrap = load(root_ns.reference)
-        logger.info("loaded %s", bootstrap.id)
-        namespace = _make_parser(bootstrap).parse_args(args)
-        return _run_build(bootstrap, namespace)
+        with use_verbosity(root_ns.verbosity) as logger:
+            if getattr(root_ns, COMMAND) == "list":
+                return _run_list(root_ns)
+            bootstrap = load(root_ns.reference)
+            logger.info("loaded %s", bootstrap.id)
+            namespace = _make_parser(bootstrap).parse_args(args)
+            return _run_build(bootstrap, namespace)
     except BootstrapError as error:
         print(error, file=sys.stderr)
         return 1
-    finally:
-        logger.handlers[:] = handlers
-
-
-def _set_verbosity(logger: logging.Logger, verbosity: int) -> None:
-    """0 is WARNING, 1 INFO, 2 and more DEBUG; a handler to stderr."""
-    logger.setLevel(LEVELS[max(0, min(verbosity, len(LEVELS) - 1))])
-    handler = logging.StreamHandler(sys.stderr)
-    handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
-    logger.handlers[:] = [handler]
 
 
 def _make_parser(bootstrap: Bootstrap | None) -> argparse.ArgumentParser:

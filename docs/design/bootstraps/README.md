@@ -319,7 +319,7 @@ before slice 1, 2026-12-20):
   `-vv` or `--verbosity=2` is DEBUG (`--verbosity=0` is the default; more
   `v`s or a larger number are DEBUG too; a non-number is a usage error;
   a bare `--verbosity` has no meaning: argparse would take the command
-  for its value). The tool logs through `logging.getLogger("py_bootstrap")`
+  for its value). The tool logs through the logger of `py_bootstrap.log`
   to stderr as `LEVEL: message`: INFO what is loaded and what is written
   (a line per file), DEBUG the plan and the reading of the params. It is
   not part of the contract of `build`.
