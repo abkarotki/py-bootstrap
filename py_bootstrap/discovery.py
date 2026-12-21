@@ -19,7 +19,6 @@ import hashlib
 import importlib
 import importlib.metadata
 import importlib.util
-import logging
 import re
 import sys
 from dataclasses import dataclass
@@ -28,10 +27,10 @@ from types import ModuleType
 
 from py_bootstrap.bootstrap import Bootstrap
 from py_bootstrap.errors import BrokenBootstrapError, UnknownBootstrapError
+from py_bootstrap.log import get_logger
 from py_bootstrap.params import Params
 
 GROUP = "py_bootstrap"
-LOGGER = "py_bootstrap"
 NAME = re.compile(r"[a-z]\w*")
 RESERVED = frozenset(
     {
@@ -105,10 +104,10 @@ def list_bootstraps() -> tuple[Listed, ...]:
         try:
             path, name = _import_domain(domain, domain)
         except BrokenBootstrapError as error:
-            logging.getLogger(LOGGER).info("domain %s: failed", domain)
+            get_logger().info("domain %s: failed", domain)
             found.append(Listed(domain, "", error.reason))
             continue
-        logging.getLogger(LOGGER).info("domain %s: imported %s", domain, name)
+        get_logger().info("domain %s: imported %s", domain, name)
         found.extend(_list_domain(domain, path, name))
     return tuple(sorted(found, key=lambda item: item.id))
 

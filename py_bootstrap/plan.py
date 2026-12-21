@@ -4,7 +4,6 @@ the whole plan is known and checked."""
 from __future__ import annotations
 
 import enum
-import logging
 import os
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -24,6 +23,7 @@ from py_bootstrap.errors import (
     MissingParamsError,
     UnknownParamError,
 )
+from py_bootstrap.log import get_logger
 from py_bootstrap.params import Param, Params, computed
 from py_bootstrap.render import render, render_parts, resolve_parts, scan
 
@@ -94,9 +94,6 @@ def diagnose(bootstrap: Bootstrap) -> Diagnosis:
     )
 
 
-_LOG = logging.getLogger("py_bootstrap")
-
-
 class OnConflict(enum.Enum):
     """What to do with a file that exists."""
 
@@ -155,7 +152,7 @@ def apply_plan(plan: Plan, on_conflict: OnConflict = OnConflict.ERROR) -> None:
             file.dest.parent.mkdir(parents=True, exist_ok=True)
             file.dest.write_bytes(file.content)
             file.dest.chmod(file.mode)
-            _LOG.info("wrote %s", file.dest)
+            get_logger().info("wrote %s", file.dest)
         except OSError as error:
             raise BootstrapError(
                 f"cannot write {file.dest}: {error.strerror or error}"
@@ -191,7 +188,7 @@ def make_plan(
             "required and not given: " + ", ".join(absent), absent
         )
     values = cls(given)
-    _LOG.debug("params given: %s", sorted(given))
+    get_logger().debug("params given: %s", sorted(given))
     for name in sorted(probe.accessed):
         try:
             values[name]  # a value is checked by its pattern when read
@@ -212,7 +209,7 @@ def make_plan(
     ]
     _check_destinations(dest, items, parts, outs)
     for item, out in zip(items, outs, strict=True):
-        _LOG.debug("plan: %s -> %s", item.file.path, out)
+        get_logger().debug("plan: %s -> %s", item.file.path, out)
     files = []
     for item, out in zip(items, outs, strict=True):
         content = item.data
