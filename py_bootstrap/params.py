@@ -25,6 +25,9 @@ from py_bootstrap.errors import (
     UnknownParamError,
 )
 
+RELEASE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+"""The release part at the start of a version."""
+
 Default = Union[str, Callable[["Params"], str], None]
 """A constant, a function of the params, or `None`: required."""
 
@@ -234,8 +237,9 @@ class Params:
                 if miss.name:
                     raise
                 raise MissingValueError(
-                    f"{attr.name}: no value could be derived", attr.name
-                ) from None
+                    f"{attr.name}: no value could be derived: {miss}",
+                    attr.name,
+                ) from miss
         else:
             value = attr.default
         return value if self._silent else check_value(attr, value)
@@ -290,11 +294,27 @@ def pin(
 
     `1.2.3` gives `>=1.2.3,<1.3`, `0.11.0` gives `>=0.11.0,<0.12`; a
     pre-release or a local part is cut off; a version that is no release
-    raises `MissingValueError`. `version` is the lookup, for tests.
-
-    Slice 5; the stub is here because it is public API.
+    raises `MissingValueError`, so does a distribution that is not
+    installed; the message says which. `version` is the lookup, for tests.
     """
-    raise NotImplementedError
+
+    def get(_: Params) -> str:
+        try:
+            text = version(dist)
+        except importlib.metadata.PackageNotFoundError:
+            raise MissingValueError(
+                f"{dist} is not installed, so it cannot be pinned"
+            ) from None
+        found = RELEASE.match(text)
+        if found is None:
+            raise MissingValueError(
+                f"the version of {dist} is {text!r}, which is no release"
+                " (X.Y.Z)"
+            )
+        major, minor, patch = (int(part) for part in found.groups())
+        return f">={major}.{minor}.{patch},<{major}.{minor + 1}"
+
+    return get
 
 
 def _words(name: str) -> list[str]:

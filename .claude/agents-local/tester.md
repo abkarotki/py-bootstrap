@@ -16,7 +16,9 @@ Besides the rules of the Python libraries of the kit
   reason beside it. Type parameters are named after what fills them, never
   `T`, `R`, `V`, `P`.
 - `tests/` mirrors the package layout: `py_bootstrap/<path>/<module>.py` is
-  `tests/<path>/test_<module>.py`.
+  `tests/<path>/test_<module>.py`. The one exception is
+  `tests/test_includes.py`: composition crosses `discovery`, `bootstrap` and
+  `plan`, so it is a file of its own.
 - The 1.0 core is functions and data (`docs/design/bootstraps/README.md`):
   test a function of a module by calling it, a `Params` class by building
   it (strict and `silent=True`), the CLI through `main(argv)` and through

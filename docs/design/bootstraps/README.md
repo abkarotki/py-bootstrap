@@ -1,6 +1,6 @@
 # Bootstraps 1.0
 
-- **Status:** Accepted by the user, 2026-12-20; slices 1 (core, `build`) and 2 (`list`) are implemented.
+- **Status:** Accepted by the user, 2026-12-20; slices 1 to 5 (core and `build`, `list`, `describe`, `export`, composition) are implemented.
 - **Package:** `py-bootstrap` (to be 1.0.0, no compatibility with 0.x).
 - **Date:** 2026-12-19
 - **Prototype:** [`prototype/`](prototype/), run by
@@ -218,7 +218,7 @@ The descriptor is the `__init__.py` of the bootstrap directory:
 from py_bootstrap.params import NameParams
 
 DESCRIPTION = "Entity of an ingot"
-INCLUDES = []         # ids or relative paths of other bootstraps
+INCLUDES = []         # ids (domain/name) of other bootstraps
 
 
 class Params(NameParams): ...
@@ -244,7 +244,8 @@ class Params(params.Params):
 `pin(dist)` is a helper of the core (`proto.pin`, 4 checks): the default
 of a param, the range of the installed distribution: `1.2.3` gives
 `>=1.2.3,<1.3`, `0.11.0` gives `>=0.11.0,<0.12`; a pre-release is cut
-off, a version that is no release is a missing value. The option
+off; a version that is no release and a distribution that is not installed
+are a `MissingValueError` that says which. The option
 `--ingots` wins over it.
 
 Nothing else: `ingots/entity/` holds `__init__.py` with a description and
@@ -253,17 +254,53 @@ the templates. The `BaseXxxBuildBootstrapOperation` of every addon is gone.
 ### Composition
 
 - `INCLUDES = ["py/kit"]` takes all the files of the included bootstrap and
-  its params: the loader builds the effective `Params` as a class of the
-  own class, the `Params` of the includes and the domain class (the own one
-  first, so it wins; a class that another in the list inherits is dropped, so
-  the order of the bases stays consistent). `INCLUDES` is written once, no
-  second list of bases.
+  its params. A **bootstrap of a domain** names its includes by id only,
+  `domain/name`; a **bootstrap by a path** (the application's own, a
+  fixture) names an id or a path relative to its directory (`../common`).
+  A path in the `INCLUDES` of a domain bootstrap is a `BrokenBootstrapError`
+  (a package never reaches into the file tree of the user). `INCLUDES` is a
+  list or a tuple of `str`, else `BrokenBootstrapError`. An include is
+  loaded with the target, nothing else is imported; a path include is not
+  held to the name rule, so a `_common` directory can be included by a
+  path. An include that lies inside the directory of any bootstrap of the
+  chain above it, or that contains one of them (its files would be built
+  twice, or a descriptor built as a file), is an `IncludeError`. A bootstrap
+  reached along two ways by the same reference (the same id, or the same
+  resolved path) is opened once per load, so its descriptor runs once and
+  the two ways give one class; one directory reached by an id and by a path
+  is two bootstraps and is opened twice, which does no harm. If an include fails to
+  load, its own `BrokenBootstrapError` is raised with the id of the include
+  and the chain in the message (`a -> b`).
+- The effective `Params` are built recursively: `effective(b)` is the own
+  class of `b`, then `effective(i)` of each include `i` in order, then the
+  domain class of `b`. So the domain class of an included bootstrap
+  (`py`, the version of Python) comes along with it. The own class is first,
+  so it wins; a class that another in the list already inherits is dropped,
+  so the order of the bases stays consistent. `INCLUDES` is written once, no
+  second list of bases. A conflict of the bases that remains (a `TypeError`
+  of the combined class) is a `BrokenBootstrapError` naming the includer, the
+  includes whose classes are among the bases left in the conflict, and the
+  domain if its class is one of them; an include that takes no part is not
+  named. The domain class of the includer is named as the domain; the domain
+  class of an include is named with that include. Any exception that a
+  foreign `Params` raises while the combined class is made
+  (`__init_subclass__`) is a `BrokenBootstrapError` too.
 - Files are merged by path. A file of the including bootstrap wins over the
   included one; two includes with one path, and no file of the includer
-  there, is an error.
+  there, is an `IncludeError` naming the **owners** of the two files (the
+  bootstraps they come from, not the direct includes) and the path. One file
+  that reaches the includer along two ways (a diamond: B and C both include
+  D) is the same file, not a clash: the test is the source, not the owner.
+  If B overrides a file of D and C brings D's original, that is a clash,
+  and the includer settles it by owning the file.
 - `py/library = py/kit + package`; `ingots/addon = py/library + project.py,
   settings/, testing/`.
-- A cycle of `INCLUDES` is an error.
+- A cycle of `INCLUDES` and an include that is no bootstrap are an
+  `IncludeError`; the message holds the chain of ids closed at the first
+  repeat (`a -> b -> a`). A cycle is found by the resolved directory, not by
+  the id: two path bootstraps of one directory name are two bootstraps. The
+  descriptor of an include is not copied, as the own
+  one is not.
 
 ### Safety
 
@@ -333,9 +370,17 @@ its bootstraps, not the whole tree. In 1.0:
 - a domain finds its bootstraps by the directories that have an
   `__init__.py` with a `DESCRIPTION` and whose name matches `^[a-z]\w*$`;
 - `__all__` in the domain `__init__.py`, if present, is the list offered;
-  the rest are hidden but may be included by others (a base that is not to be
-  built on its own);
-- a name that begins with `_` is private by the same rule.
+  the rest are hidden: `list` does not show them, and `build`, `describe`
+  and `export` of a hidden id are `UnknownBootstrapError` ("not offered");
+  but others may include them (a base that is not to be built on its own).
+  A name of `__all__` with no bootstrap behind it is listed by `list` as
+  broken, not skipped; an `__all__` that is not a list or a tuple of `str`
+  is a `BrokenBootstrapError` of every bootstrap of the domain, and `list`
+  shows every bootstrap of that domain as broken (so does a bad domain
+  `Params`);
+- a name that begins with `_` is not a bootstrap at all (it does not match
+  the name rule): a directory for helpers, reachable only as a path of a
+  bootstrap by a path.
 
 This is a decision with no code in the prototype. A user of a package
 switching a bootstrap off was never needed (the review of 2026-12-20), so
@@ -374,8 +419,9 @@ folder never shadows an installed bootstrap.
 > not a directory of bootstraps; its id is its directory name. It has no
 > domain, so no domain `Params` (it declares its own, `pin()` included).
 > Its `INCLUDES` are ids of installed bootstraps (`py/kit`) or paths
-> relative to it (`../common`). Tests of the tool use it for fixtures; no
-> code may treat it as `bootstraps/<name>` of a domain.
+> relative to it (`../common`); only a bootstrap by a path may name a path.
+> Tests of the tool use it for fixtures; no code may treat it as
+> `bootstraps/<name>` of a domain.
 
 A bootstrap is tried with no install and no change of an installed package;
 this is the place of `register`.
@@ -428,7 +474,8 @@ what fails instead of failing itself.
 ```
 resolve the domains (entry points) -> import each domain package ->
 a candidate is a subdirectory with an `__init__.py` whose name matches
-`^[a-z]\w*$` -> load it as `build` does -> one line per bootstrap
+`^[a-z]\w*$` -> load it as `build` does, and compose its params and its
+files (the conflicts that `build` would find) -> one line per bootstrap
 ```
 
 - A candidate that is no bootstrap (no `__init__.py`, a name that is
@@ -581,7 +628,8 @@ then changed).
   with the same `INCLUDES` (it is not flattened), and the params of its
   domain are not copied. A copy has no domain (it is a path), so what it
   lost is for the consumer of the copy to decide, when it needs it; the
-  tool adds nothing and resolves nothing.
+  tool adds nothing and flattens nothing (it still loads the includes, so
+  one that cannot be found is an `IncludeError`).
 
 ## API sketch
 

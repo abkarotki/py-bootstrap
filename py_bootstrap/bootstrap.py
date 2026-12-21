@@ -6,7 +6,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from py_bootstrap.errors import BootstrapError
+from py_bootstrap.errors import (
+    BootstrapError,
+    BrokenBootstrapError,
+    IncludeError,
+)
 from py_bootstrap.params import Params
 from py_bootstrap.render import SUFFIX
 
@@ -43,10 +47,12 @@ class Bootstrap:
 
     domain_params: type[Params] | None = None
     """The `Params` class of the domain package, if any; the loader mixes
-    it into `compose_params`. Slice 5."""
+    it into `compose_params`; `None` for a bootstrap by a path."""
 
     includes: tuple[Bootstrap, ...] = ()
-    """`INCLUDES`, resolved, in order. Slice 5: slice 1 builds with none."""
+    """`INCLUDES`, loaded, in order. A bootstrap of a domain names ids
+    only (`domain/name`); one by a path may name a path relative to its
+    directory too. The loader fills this and rejects a cycle."""
 
 
 SYSTEM_NAMES = frozenset(
@@ -97,30 +103,120 @@ def is_template(path: PurePosixPath) -> bool:
 
 
 def compose_params(bootstrap: Bootstrap) -> type[Params]:
-    """The class the templates are rendered with: the own `params` first,
-    then those of the includes in order, then the domain class.
+    """The class the templates are rendered with, recursively: the own
+    `params` first, then `compose_params(include)` of each include in
+    order, then the domain class (so the domain class of an include comes
+    along with it, inside the include's class, and what the include
+    overrides stays overridden).
 
     A class that another in the list already inherits is dropped, so the
-    bases stay consistent; a conflict that remains is `BrokenBootstrapError`.
-
-    Slice 1: no includes and no domain class, so it is the own `params`.
+    bases stay consistent. A conflict of the bases that remains (a
+    `TypeError`) is `BrokenBootstrapError` naming the includer, the
+    includes whose classes are in the conflict and the domain of the
+    includer if its class is; the ones that take no part are not named. Any
+    other exception raised while the combined class is made (a foreign
+    `__init_subclass__` or metaclass) is `BrokenBootstrapError` of the
+    includer with its text. With no includes and no domain class it is the
+    own `params`.
     """
-    return bootstrap.params
+    named = [(bootstrap.id, bootstrap.params)]
+    named += [
+        (include.id, compose_params(include)) for include in bootstrap.includes
+    ]
+    if bootstrap.domain_params is not None:
+        domain = bootstrap.id.partition("/")[0]
+        named.append((f"the domain {domain}", bootstrap.domain_params))
+    bases: list[tuple[str, type[Params]]] = []
+    for name, cls in named:
+        inherited = any(
+            other is not cls and issubclass(other, cls) for _, other in named
+        )
+        if not inherited and all(cls is not kept for _, kept in bases):
+            bases.append((name, cls))
+    try:
+        return _combine_params(bases)
+    except Exception as error:
+        names = [bootstrap.id]
+        if isinstance(error, TypeError):
+            # the domain class of the includer is named as the domain even
+            # when an include already carries it
+            candidates = bases + [
+                item
+                for item in named[-1:]
+                if item[0].startswith("the domain ")
+                and all(item[1] is not cls for _, cls in bases)
+            ]
+            names += [name for name, _ in _find_conflict(candidates)]
+        reason = (
+            f"the Params of {', '.join(dict.fromkeys(names))} cannot be "
+            f"combined: {error}"
+        )
+        raise BrokenBootstrapError(
+            f"{bootstrap.id}: {reason}", bootstrap.id, reason
+        ) from error
+
+
+def _find_conflict(
+    bases: list[tuple[str, type[Params]]],
+) -> list[tuple[str, type[Params]]]:
+    """The smallest part of `bases` that still cannot be combined."""
+    conflict = list(bases)
+    for item in bases:
+        rest = [base for base in conflict if base is not item]
+        try:
+            _combine_params(rest)
+        except TypeError:
+            conflict = rest
+    return conflict
+
+
+def _combine_params(
+    bases: list[tuple[str, type[Params]]],
+) -> type[Params]:
+    if len(bases) == 1:
+        return bases[0][1]
+    return type("ComposedParams", tuple(cls for _, cls in bases), {})
 
 
 def collect_files(
     bootstrap: Bootstrap, *, with_descriptor: bool = False
 ) -> dict[PurePosixPath, SourceFile]:
-    """All files by path; the `__init__.py` at the root of a bootstrap, any
-    `__pycache__` and any part that `is_system_name` are left out (a nested
-    `pkg/__init__.py` is a file). With `with_descriptor` the root
-    `__init__.py` is kept: that is what `export` copies.
+    """All files by path, sorted; the `__init__.py` at the root of a
+    bootstrap, any `__pycache__` and any part that `is_system_name` are left
+    out (a nested `pkg/__init__.py` is a file). With `with_descriptor` the
+    root `__init__.py` is kept: that is what `export` copies.
 
+    The files of the includes come in the order of `INCLUDES`, recursively.
     A file of the bootstrap wins over an included one; two includes with
-    one path and no file of its own there: `IncludeError`.
-
-    Slice 1 has no includes: the files of the bootstrap alone.
+    one path and no file of its own there: `IncludeError` naming the owners
+    of the two files and the path (`args[1]`), unless both are the same
+    `source` (a diamond). `owner` of a file is the id of the bootstrap it
+    comes from. `with_descriptor` walks the bootstrap alone, never its
+    includes (`export` copies the bootstrap as it is).
     """
+    own = _walk_own_files(bootstrap, with_descriptor)
+    if with_descriptor:
+        return own
+    files: dict[PurePosixPath, SourceFile] = {}
+    for include in bootstrap.includes:
+        for path, file in collect_files(include).items():
+            if path in own:
+                continue
+            held = files.setdefault(path, file)
+            if held.source != file.source:
+                raise IncludeError(
+                    f"{bootstrap.id}: {path} comes from both {held.owner}"
+                    f" and {file.owner}; give {bootstrap.id} a file {path}"
+                    " to settle it",
+                    path,
+                )
+    files.update(own)
+    return dict(sorted(files.items()))
+
+
+def _walk_own_files(
+    bootstrap: Bootstrap, with_descriptor: bool
+) -> dict[PurePosixPath, SourceFile]:
     files: dict[PurePosixPath, SourceFile] = {}
     for source in sorted(bootstrap.root.rglob("*")):
         path = PurePosixPath(source.relative_to(bootstrap.root).as_posix())

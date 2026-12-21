@@ -13,6 +13,16 @@ A **bootstrap** is a directory:
 - every other file, save the files of an OS, is content: copied as bytes,
   or, if named `*.tmpl`, rendered and written without the suffix.
 
+A bootstrap may include others (`INCLUDES` in the descriptor, ids
+`domain/name`; a bootstrap by a path may also name paths relative to its
+directory): their files and params are its own, and its own files win. The
+package of a domain may hold a `Params` class, mixed into every bootstrap of
+the domain, and an `__all__`, the list of the bootstraps it offers (the others
+can only be included). `list` composes each bootstrap too, so a conflict of
+params, a clash of files or a symlink to a directory shows as broken. The
+params are built recursively: the own class, the composed class of each
+include in order, then the domain class, so an include keeps what it overrides.
+
 The tool ships no bootstraps of its own: they come from installed packages
 (domains) or from a directory given by a path.
 
@@ -37,13 +47,15 @@ pattern as a whole.
 
 `params`
 : `Param`, `computed`, `Params` (strict, and silent for diagnosis),
-  `NameParams`, `git_config`.
+  `NameParams`, `git_config`, `pin`.
 
 `render`
 : Scanning and rendering of `@NAME@`, of file contents and of paths.
 
 `bootstrap`
-: The `Bootstrap` and `SourceFile` records, collecting files.
+: The `Bootstrap` and `SourceFile` records, composing the params of a
+  bootstrap with its includes and its domain, collecting files (the files of
+  the includes too).
 
 `plan`
 : `make_plan` checks everything and renders everything before the first
@@ -51,8 +63,9 @@ pattern as a whole.
 
 `discovery`
 : Finds domains through the entry-point group `py_bootstrap` and loads a
-  bootstrap by an id (`domain/name`) or by a path; `list_bootstraps`
-  imports every domain and reports what fails.
+  bootstrap by an id (`domain/name`) or by a path, with its includes and
+  the `Params` and `__all__` of its domain; `list_bootstraps` imports every
+  domain and reports what fails.
 
 `build`
 : The Python API: load, plan, write.
