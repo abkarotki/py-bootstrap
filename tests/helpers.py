@@ -18,6 +18,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import zipfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from unittest import mock
@@ -194,3 +195,92 @@ class TstPython(Params):
     @computed
     def python_version_minor(self) -> str:
         return self.python.split(".")[1]
+
+
+def make_domain_package(
+    test: unittest.TestCase, package: str, bootstraps: Mapping[str, str]
+) -> None:
+    """A domain package `package` in a temporary directory on `sys.path`;
+    `bootstraps` maps a directory name to the source of its `__init__.py`.
+    Name it in `patch_entry_points` (or `use_domains`, called before)."""
+    root = make_tmp(test)
+    write_files(
+        root,
+        {
+            f"{package}/__init__.py": "",
+            **{
+                f"{package}/{name}/__init__.py": source
+                for name, source in bootstraps.items()
+            },
+        },
+    )
+    sys.path.insert(0, str(root))
+    test.addCleanup(sys.path.remove, str(root))
+    importlib.invalidate_caches()
+
+    def purge() -> None:
+        for name in [
+            n
+            for n in sys.modules
+            if n == package or n.startswith(package + ".")
+        ]:
+            del sys.modules[name]
+
+    test.addCleanup(purge)
+
+
+def make_pathless_domain(test: unittest.TestCase, package: str) -> None:
+    """A domain package `package` whose `__init__.py` sets `__path__ = []`,
+    on `sys.path`. Name it in `patch_entry_points`."""
+    root = make_tmp(test)
+    write_files(root, {f"{package}/__init__.py": "__path__ = []\n"})
+    sys.path.insert(0, str(root))
+    test.addCleanup(sys.path.remove, str(root))
+    importlib.invalidate_caches()
+
+    def purge() -> None:
+        for name in [
+            n
+            for n in sys.modules
+            if n == package or n.startswith(package + ".")
+        ]:
+            del sys.modules[name]
+
+    test.addCleanup(purge)
+
+
+def make_zip_domain(
+    test: unittest.TestCase, package: str, bootstraps: Sequence[str]
+) -> Path:
+    """A domain package `package` that lives inside a zip archive put on
+    `sys.path`, with a bootstrap per name of `bootstraps`; returns the
+    archive. Name the domain in `patch_entry_points` (or `use_domains`).
+
+    Python imports from a zip (`package.__path__` is `<file>.zip/<package>`,
+    no directory), and so it does for a wheel or a `.pyz` put on `sys.path`
+    and for the bundles of zipapp, pex or shiv.
+    """
+    archive = make_tmp(test) / f"{package}.zip"
+    with zipfile.ZipFile(archive, "w") as handle:
+        handle.writestr(f"{package}/__init__.py", "")
+        for name in bootstraps:
+            handle.writestr(
+                f"{package}/{name}/__init__.py",
+                "from py_bootstrap.params import Params as B\n"
+                'DESCRIPTION = "In an archive"\n\n\nclass Params(B): ...\n',
+            )
+    sys.path.insert(0, str(archive))
+    importlib.invalidate_caches()
+
+    def undo() -> None:
+        sys.path.remove(str(archive))
+        sys.path_importer_cache.pop(str(archive), None)
+        for name in [
+            n
+            for n in sys.modules
+            if n == package or n.startswith(package + ".")
+        ]:
+            del sys.modules[name]
+
+    test.addCleanup(undo)
+    return archive

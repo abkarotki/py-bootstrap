@@ -57,7 +57,7 @@ section on flows).
 
 `docs/concepts/architecture.md` is the short map; the accepted design with its rules and
 contracts is `docs/design/bootstraps/README.md` (its `prototype/` is a model, never imported
-by the package). Slice 1 of the 1.0 redesign is in: the core and `build`; `list`, `describe`,
+by the package). Slices 1 and 2 of the 1.0 redesign are in: the core, `build` and `list`; `describe`,
 `export`, `INCLUDES`, domain `Params`, `__all__`, `pin` and `py_bootstrap.testing` come in
 later slices (`pin` raises `NotImplementedError`). The package ships no bootstraps.
 
@@ -73,11 +73,15 @@ later slices (`pin` raises `NotImplementedError`). The package ships no bootstra
   core"), `apply_plan` writes, `describe`/`diagnose` report; `build`: the Python API.
 - `discovery`: domains are entry points of the group `py_bootstrap`; a bootstrap is a
   directory with an `__init__.py` holding `DESCRIPTION` and a `Params` class; an id is
-  `domain/name`, a path begins with `./`, `../`, `/` or `~`.
+  `domain/name`, a path begins with `./`, `../`, `/` or `~`. `list_bootstraps` is the one
+  function that imports every domain; it loads each candidate as `load` does and reports
+  what fails.
 - `cli`: two phases. Phase 1 reads the command and the reference (rest of the line is
   `argparse.REMAINDER`); phase 2 loads that one bootstrap and adds its params as options.
-  Building the parser imports no plugin; `build_parser()` is the `sphinx-argparse` hook of
-  `docs/reference/cli.md`. `main` returns 0 or 1 and does not intercept argparse's exits.
+  `list` prints `format_listing(list_bootstraps(), output)` (`--output text|json`).
+  Building the parser imports no plugin; `build_parser()` is the
+  `sphinx-argparse` hook of `docs/reference/cli.md`. `main` returns 0 or 1 and
+  does not intercept argparse's exits.
 
 Stdlib only: the zero runtime dependencies rule holds.
 

@@ -1,6 +1,6 @@
 # Bootstraps 1.0
 
-- **Status:** Accepted by the user, 2026-12-20; slice 1 is implemented.
+- **Status:** Accepted by the user, 2026-12-20; slices 1 (core, `build`) and 2 (`list`) are implemented.
 - **Package:** `py-bootstrap` (to be 1.0.0, no compatibility with 0.x).
 - **Date:** 2026-12-19
 - **Prototype:** [`prototype/`](prototype/), run by
@@ -75,8 +75,9 @@ check).
 | 6 | bootstrap author | `py/library` is `py/kit` plus its own files (`INCLUDES`) | now |
 | 7 | domain author | the `Params` class of a domain is shared by its bootstraps | now |
 | 8 | domain author | a broken bootstrap is reported and skipped; the others work | now |
+| 8a | author, agent | `bootstrap list` shows the installed bootstraps with their descriptions, a broken one with its reason; `--output json` for a program | now |
 | 9 | domain author | a domain offers some of its bootstraps, not the whole tree (the old "switch") | now |
-| 10 | agent | `describe ingots/entity --json` lists params, defaults, files | now |
+| 10 | agent | `describe ingots/entity --output json` lists params, defaults, files | now |
 | 11 | agent | `py_bootstrap.build("ingots/entity", dest, name="order")` | now |
 | 12 | bootstrap author | `py_bootstrap.testing` checks a bootstrap in one call | now |
 | 12b | bootstrap author | `diagnose` compares the params a bootstrap declares with the placeholders its templates use | now |
@@ -384,14 +385,14 @@ description, the required params marked, the optional ones in brackets
 with the `cli_help` of each (it says how a default is derived: "from name",
 "from git config", "installed `ingots`, the next minor"; the value of a
 default is not shown), and the number of files as `N files`. The data is that of
-`plan.describe`, the same as `describe --json` gives later.
+`plan.describe`, the same as `describe --output json` gives later.
 `bootstrap build --help` without a reference shows the static part and the
 line "params depend on the bootstrap: `bootstrap build <bootstrap> --help`".
 A bootstrap that cannot be loaded prints the reason and exits with 1.
 
 The commands are the slices; each is its own commit. The first is `build`;
 after it `list`, `describe` and `export` (the shapes of the first two are in
-the story table, `--json` for both), in this order unless told otherwise.
+the story table, `--output json` for both), in this order unless told otherwise.
 
 Two phases of parsing:
 
@@ -402,7 +403,7 @@ Two phases of parsing:
    the line is parsed.
 
 `bootstrap build ingots/entity --help` shows the params of that one
-bootstrap. A broken plugin breaks its own commands, and `list` (later) prints it as
+bootstrap. A broken plugin breaks its own commands, and `list` prints it as
 broken, with the reason.
 
 ### Build
@@ -416,9 +417,82 @@ the plan -> (dry run: print) -> check the destination -> write
 
 The first failure stops the run with its file and line.
 
+### List
+
+`bootstrap list [--output FORMAT]` shows what is installed. It is the one command
+that imports every domain and every bootstrap of it: that is how a
+directory is known to be a bootstrap (its `DESCRIPTION`), so it reports
+what fails instead of failing itself.
+
+```
+resolve the domains (entry points) -> import each domain package ->
+a candidate is a subdirectory with an `__init__.py` whose name matches
+`^[a-z]\w*$` -> load it as `build` does -> one line per bootstrap
+```
+
+- A candidate that is no bootstrap (no `__init__.py`, a name that is
+  private or not lower case, no `DESCRIPTION`) is skipped without a word:
+  a domain may hold helper packages.
+- A candidate that is broken (it raises on import, has no `Params`, a
+  reserved param name, a `DESCRIPTION` that is not a string) is listed with
+  the reason; so is a domain that cannot be imported, is claimed by two
+  packages or is not a directory on the file system (see below), under its
+  bare name (`ingots`, not `ingots/x`), since no bootstrap of it is known.
+- A plugin is foreign code, and what it does while it is imported breaks
+  only itself: any `Exception` and a `SystemExit` (a `sys.exit()` at import
+  time) make it broken, with `SystemExit: 3` as the reason, for `list` and
+  for `build` alike; a `KeyboardInterrupt` is not caught. The exits of this
+  tool (argparse's) are raised outside of any import and are not touched.
+- A bootstrap is read by path, so a domain package must be a real
+  directory. A package inside an archive (a zip, a `.pyz`, a wheel put
+  straight on `sys.path`) is a `BrokenBootstrapError` for `load` and a
+  broken domain for `list`, with a reason that says so; nothing in the
+  tool reads files from an archive.
+- The reason names its place: `no Params class in ingots.old`,
+  `cannot import ingots.old: RuntimeError: boom` (a domain that fails to
+  import the same way: `cannot import ingots: ...`; a path bootstrap names
+  the absolute path of its `__init__.py`); every reason of a broken
+  bootstrap names its place, also `reserved names of params: dest in
+  ingots.old` and `DESCRIPTION must be a str, not int in ingots.old`; the
+  text of a `SystemExit` is `SystemExit: 3` or `SystemExit: msg`, and plain
+  `SystemExit` for `sys.exit()`; a domain that is not a directory reads
+  `the domain package is not a directory: <archive>/<package>`; a package with
+  no path at all (`__path__ = []`) is the same, with the package name for the
+  path; a directory that cannot be read is `cannot read <directory>:
+  <strerror>` (`Permission denied`, no path repeated), one entry under the
+  bare domain name, and `load` of it is a broken bootstrap too; it is the `reason` of the
+  `BrokenBootstrapError` that `load` raises, from the original error
+  (`raise ... from error`), so the traceback is kept.
+- A candidate that raises on import is broken, even if it would have had no
+  `DESCRIPTION`: what it declares cannot be known. A domain is named by its
+  entry point name, also when it fails whole. With `-v`, one INFO line per
+  domain, whether it imports or not.
+- The list is sorted by the id as a string (`py-x/a` before `py/a`). The exit code is 0 whatever is broken: a
+  broken plugin is data of `list`, not its failure. An empty list is
+  nothing in the text form and `[]` in JSON; no other output.
+- `--output` is `text` (the default) or `json`; another value is a usage
+  error. The format is a choice of one option, not a flag per format: a
+  third one (`pretty`, a table) is a new value, and `describe` takes the
+  same option.
+- Text, one line per entry, the ids padded to the longest:
+  `ingots/entity  An entity of the ingots.`; a broken one:
+  `ingots/old  BROKEN: no Params class in ingots.old`. A description of
+  more than one line is cut to its first line in this form (one line per
+  entry is the contract of it): the description is stripped first, then its
+  first line is taken and stripped again, so `"\nsecond"` is `second` and
+  `"Title   \nmore"` is `Title`; an empty one gives the
+  bare id with no trailing spaces. A reason of more than one line is cut the
+  same way after `BROKEN: ` in this form; JSON keeps it whole.
+- `--output json` is a list of `{"id", "description", "reason"}`, `reason` is
+  `null` for a good one and `description` is `""` for a broken one;
+  `json.dumps(..., indent=2, ensure_ascii=False)`, a description is whole,
+  as written.
+
+`py_bootstrap.list_bootstraps()` gives the same entries as `Listed`.
+
 ### Agent
 
-`describe --json` and the Python API give the same data:
+`describe --output json` and the Python API give the same data:
 
 ```json
 {"id": "ingots/entity", "description": "...",
@@ -464,7 +538,7 @@ Public, in `py_bootstrap`:
 ```python
 py_bootstrap.build("ingots/entity", dest, name="order", dry_run=False)
 py_bootstrap.describe("ingots/entity") -> dict
-py_bootstrap.list_bootstraps() -> list[str]
+py_bootstrap.list_bootstraps() -> tuple[Listed, ...]   # id, description, reason
 py_bootstrap.testing.BaseBootstrapTestCase   # builds each bootstrap of a domain
 ```
 
@@ -477,7 +551,7 @@ directory and fails on any plan error: the test of a domain is three lines.
 | --- | --- |
 | A value leads a path out of the destination (`--name ../../x`) | the `name` pattern; a rendered path outside the destination is an error (checked) |
 | A template overwrites the files of the user | an existing file is an error unless `--force` (checked) |
-| A plugin runs code while the parser is built | a plugin is imported only when it is the target; `list` reads the entry point names |
+| A plugin runs code while the parser is built | a plugin is imported only when it is the target, or by `list`, which imports all and reports what fails; the parser never imports one |
 | A plugin on the path clashes with a built-in id | the domain name is the entry point name, unique by its package; a clash of two packages is an error naming both |
 | A template renders a secret from the environment | templates see only the declared params; none reads the environment but `git config` for `author` |
 | The `@` of a `.tmpl` of a user is read as a placeholder | strict error with the place, `@@` to escape |
@@ -497,7 +571,8 @@ directory and fails on any plan error: the test of a domain is three lines.
   loader reports as `BrokenBootstrapError` with the ids.
 - **`@NAME@` in a file that is not meant to be rendered.** It is rendered only
   in `*.tmpl`; the rest is bytes.
-- **A domain of a plugin is slow to load.** Only the target is imported.
+- **A domain of a plugin is slow to load.** `build` imports only the target's
+  domain; `list` imports every domain, so a slow one slows `list` alone.
 - **`INCLUDES` hides a clash.** Two includes with one path are an error
   naming both, and the includer settles it by owning the file.
 - **The kit template drifts from the tool.** The kit templates are not
@@ -578,8 +653,8 @@ Each command is a slice, and each slice is a commit of its own.
    `--dest --force --dry-run`; `register`, `ENABLED_TEMPLATES`, the old
    core and the built-in bootstraps of 0.x are removed (presets are
    separate packages, not part of the core).
-2. **`list`** (`--json`).
-3. **`describe`** (`--json`).
+2. **`list`** (`--output json`): `discovery.list_bootstraps`, `cli` command `list`.
+3. **`describe`** (`--output json`).
 4. **`export`**.
 5. **Composition**: `INCLUDES`, the domain `Params` class, `pin()`, `__all__`.
 6. **Built-ins on the kit template**: `py/kit`, `py/library`,

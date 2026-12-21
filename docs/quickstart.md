@@ -39,6 +39,7 @@ a placeholder is unknown, a param is missing or invalid, or a target exists
 
 ## Next steps
 
-- {doc}`guides/generate-a-project` — all the options of `build`.
+- {doc}`guides/generate-a-project` — all the options of `build`, and
+  `bootstrap list` for the installed bootstraps.
 - {doc}`guides/write-a-bootstrap` — params and templates.
 - {doc}`concepts/architecture` — how generation works under the hood.

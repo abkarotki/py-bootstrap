@@ -407,3 +407,15 @@ class NulInPathTestCase(unittest.TestCase):
             build(bootstrap, dest, where="a\0b")
 
         self.assertFalse(dest.exists())
+
+
+class PublicApiTestCase(unittest.TestCase):
+    def test_list_bootstraps_and_listed_are_exported(self) -> None:
+        from py_bootstrap.discovery import Listed, list_bootstraps
+
+        self.assertIs(py_bootstrap.list_bootstraps, list_bootstraps)
+        self.assertIs(py_bootstrap.Listed, Listed)
+
+    def test_they_are_in_all(self) -> None:
+        self.assertIn("list_bootstraps", py_bootstrap.__all__)
+        self.assertIn("Listed", py_bootstrap.__all__)
