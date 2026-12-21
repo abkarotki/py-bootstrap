@@ -72,24 +72,31 @@ later slices (`pin` raises `NotImplementedError`). The package ships no bootstra
   renders everything before the first write (error order in the design, "Contracts of the
   core"), `apply_plan` writes, `describe`/`diagnose` report; `build`: the Python API.
 - `log`: the one logger of the package, `get_logger()`, and `configure`, the
-  stderr setup that `cli.main` calls once; the other modules only write to it.
+  stderr setup that `main` calls once; the other modules only write to it.
 - `discovery`: domains are entry points of the group `py_bootstrap`; a bootstrap is a
   directory with an `__init__.py` holding `DESCRIPTION` and a `Params` class; an id is
   `domain/name`, a path begins with `./`, `../`, `/` or `~`. `list_bootstraps` is the one
   function that imports every domain; it loads each candidate as `load` does and reports
   what fails.
-- `cli`: two phases. Phase 1 reads the command and the reference (rest of the line is
-  `argparse.REMAINDER`); phase 2 loads that one bootstrap and adds its params as options.
-  `list` prints `format_listing(list_bootstraps(), output)` (`--output text|json`).
-  Building the parser imports no plugin; `build_parser()` is the
-  `sphinx-argparse` hook of `docs/reference/cli.md`. `main` returns 0 or 1 and
-  does not intercept argparse's exits.
+- `cli/`: the CLI package, in layers; `__init__` only re-exports. `common`: `Command` (data)
+  and a param as an option (`get_option_name`, `regexp_validator`, `read_params`). One module
+  per command (`building`, `listing`: `prepare_cli_parser`, `run` and its `COMMAND`) on top
+  of it. `parsers`: `COMMANDS`, the map of name to `Command` (a name lives only as a key of
+  the map; a new command is a module and one entry), and the parsers: phase 1
+  (`build_parser()`) reads the command and the reference (rest of the line is
+  `argparse.REMAINDER`); phase 2 (`build_target_parser`) adds the params of the one loaded
+  bootstrap as options. Building the parser imports no plugin; `build_parser()` is the
+  `sphinx-argparse` hook of `docs/reference/cli.md`. `list` prints
+  `format_listing(list_bootstraps(), output)` (`--output text|json`).
+- `__main__`: `main` (the script `bootstrap` and `python -m py_bootstrap`) picks the command
+  from `COMMANDS`, loads the target if it `needs_reference`; returns 0 or 1 and does not
+  intercept argparse's exits.
 
 Stdlib only: the zero runtime dependencies rule holds.
 
 ## Tests
 
-`tests/test_<module>.py` mirrors the modules. Bootstrap fixtures are directories in
+`tests/test_<module>.py` mirrors the modules (`tests/cli/` the CLI package). Bootstrap fixtures are directories in
 `tests/tst_bootstraps/` (some deliberately broken), domain fixtures are in
 `tests/tst_domains/`, shared helpers in `tests/helpers.py`. Tests that write files create them
 under a temporary directory and clean up. mypy relaxes several error codes for `tests.*`.
