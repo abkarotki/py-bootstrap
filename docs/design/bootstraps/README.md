@@ -307,7 +307,8 @@ before slice 1, 2026-12-20):
   packages claim, is a `BrokenBootstrapError` naming both. Loading a
   sibling of a broken bootstrap works.
 - **`--dry-run`** prints the paths relative to `--dest`, sorted, one per
-  line; it reports no conflict and fails on none.
+  line; it reports no conflict and fails on none. (`export` prints absolute
+  paths, dry run or not: see "Export".)
 - **`main`** returns 0 or 1; the exits of argparse (`--help`, a usage
   error) are its `SystemExit`, not intercepted.
 - **`--help` of a bootstrap** shows the `cli_help` of each option and its
@@ -530,6 +531,58 @@ placeholder that is not declared, is an error with exit code 1, as in `build`.
 The agent calls `describe`, then `build`, and writes the meaningful part
 alone, instead of generating the skeleton token by token.
 
+### Export
+
+```
+bootstrap export [--dest DIR] [--force] [--dry-run] <bootstrap>
+```
+
+`export` copies a bootstrap as it is, to change it: the copy is itself a
+bootstrap, so `bootstrap build ./kit` works on it at once. It is the place
+where one begins to write a bootstrap of one's own (`py/kit` is copied,
+then changed).
+
+- **What is copied.** The directory: every file as it is, templates not
+  rendered, the names (`dot-`, `@NAME@`) as written, the root `__init__.py`
+  (the descriptor) included, the executable bit kept (the same two modes as
+  `build`). `collect_files` is the one walker, with `with_descriptor=True`.
+- **What is left out.** `__pycache__` and the system files of an OS (a
+  load never writes a `__pycache__` beside a bootstrap: `discovery` turns
+  `sys.dont_write_bytecode` on while it imports a descriptor, for every
+  command, and restores it):
+  `is_system_name` is a casefolded name in `SYSTEM_NAMES` (`.DS_Store`,
+  `Thumbs.db`, `desktop.ini`, `$RECYCLE.BIN`, `__MACOSX`, ...), or a name
+  beginning with `._` or `.trash-` (casefolded as well: `.Trash-1000`).
+  The rule is the same for `build`
+  and `describe`: such a file is never part of a bootstrap. `.git`,
+  `.idea` and the like are not system names.
+- **Where.** `--dest` is `./<name>`, `name` being the part of the id after
+  the last `/` (the directory name of a path). It is not `.`: that would
+  spill `__init__.py` and the templates over the current folder. (The
+  default is one line to change.)
+- **Conflicts.** The rule of `build` without `--skip-existing`: an existing
+  file is `ConflictError` with every path and nothing is written; `--force`
+  overwrites. A half copied bootstrap is useless, so there is no skip. The
+  plan is the files with their bytes, `apply_plan` writes it.
+- **`--dry-run`** prints what would be written and writes nothing.
+- **Output.** One absolute path per line, sorted by the `as_posix()` text
+  (as the dry run of `build`), the files written (or that would be); exit
+  code 0. Errors as for `build`: exit 1, to stderr; a file where `--dest`
+  or a subdirectory must be, and a symlink to a directory, are the plain
+  `BootstrapError` with the path, as there.
+- **Not into itself.** A `--dest` that is the directory of the bootstrap or
+  lies inside it is a `BootstrapError` before anything is written
+  (`cd kit && bootstrap export ./` would make `kit/kit`).
+- **Python.** `export(reference, dest=None, *, force=False, dry_run=False)
+  -> tuple[Path, ...]` and `export_bootstrap(bootstrap, ...)`, the same
+  pair as `describe`.
+- **Itself only.** The export is explicit and copies the bootstrap alone:
+  with `INCLUDES` the copy holds the own files and the own `__init__.py`
+  with the same `INCLUDES` (it is not flattened), and the params of its
+  domain are not copied. A copy has no domain (it is a path), so what it
+  lost is for the consumer of the copy to decide, when it needs it; the
+  tool adds nothing and resolves nothing.
+
 ## API sketch
 
 ```python
@@ -564,6 +617,7 @@ Public, in `py_bootstrap`:
 ```python
 py_bootstrap.build("ingots/entity", dest, name="order", dry_run=False)
 py_bootstrap.describe("ingots/entity") -> dict
+py_bootstrap.export("ingots/entity", dest=None, force=False, dry_run=False) -> tuple[Path, ...]
 py_bootstrap.list_bootstraps() -> tuple[Listed, ...]   # id, description, reason
 py_bootstrap.testing.BaseBootstrapTestCase   # builds each bootstrap of a domain
 ```
@@ -681,7 +735,7 @@ Each command is a slice, and each slice is a commit of its own.
    separate packages, not part of the core).
 2. **`list`** (`--output json`): `discovery.list_bootstraps`, `cli` command `list`.
 3. **`describe`** (`--output json`).
-4. **`export`**.
+4. **`export`**: a bootstrap copied as it is, to change it (see "Export").
 5. **Composition**: `INCLUDES`, the domain `Params` class, `pin()`, `__all__`.
 6. **Built-ins on the kit template**: `py/kit`, `py/library`,
    `py/application`, `dev/bootstrap`; `check_matrix` of the branch

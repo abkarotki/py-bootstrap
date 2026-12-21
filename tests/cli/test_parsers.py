@@ -485,10 +485,10 @@ class CommandsTestCase(unittest.TestCase):
                 self.assertIn(name, text)
                 self.assertIn(command.cli_help, text)
 
-    def test_build_and_describe_need_a_reference(self) -> None:
+    def test_build_describe_and_export_need_a_reference(self) -> None:
         self.assertEqual(
             {name for name, c in COMMANDS.items() if c.needs_reference},
-            {"build", "describe"},
+            {"build", "describe", "export"},
         )
 
     def test_a_command_outside_the_map_is_a_usage_error(self) -> None:
@@ -499,3 +499,27 @@ class CommandsTestCase(unittest.TestCase):
 
         self.assertEqual(caught.exception.code, 2)
         self.assertIn("nosuch", err.getvalue())
+
+
+class ExportParserTestCase(unittest.TestCase):
+    def test_an_export_target_gives_build_the_rest_of_the_line(self) -> None:
+        bootstrap = load(ENTITY)
+        with mock.patch(
+            "py_bootstrap.cli.building.describe", wraps=plan_describe
+        ) as probe:
+            parser = make_parser(bootstrap, "export")
+            namespace = parser.parse_args(["build", ENTITY, "--name", "x"])
+
+        self.assertEqual(namespace.params, ["--name", "x"])
+        self.assertEqual(probe.call_count, 0)
+
+    def test_no_param_follows_the_reference_in_either_phase(self) -> None:
+        for command in ("export", "build", None):
+            with self.subTest(command=command):
+                parser = make_parser(load(ENTITY), command)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    with self.assertRaises(SystemExit) as caught:
+                        parser.parse_args(["export", ENTITY, "--name", "x"])
+
+                self.assertEqual(caught.exception.code, 2)

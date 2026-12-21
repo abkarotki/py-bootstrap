@@ -49,6 +49,48 @@ class Bootstrap:
     """`INCLUDES`, resolved, in order. Slice 5: slice 1 builds with none."""
 
 
+SYSTEM_NAMES = frozenset(
+    {
+        # macOS
+        ".ds_store",
+        ".appledouble",
+        ".lsoverride",
+        ".spotlight-v100",
+        ".trashes",
+        ".fseventsd",
+        ".temporaryitems",
+        ".documentrevisions-v100",
+        "__macosx",
+        # Windows
+        "thumbs.db",
+        "ehthumbs.db",
+        "desktop.ini",
+        "$recycle.bin",
+        "system volume information",
+        # Linux desktops
+        ".directory",
+    }
+)
+"""Names of the files and directories that an OS or its file manager makes
+(`.DS_Store`, `Thumbs.db`), casefolded: Windows and macOS do not tell
+`Thumbs.db` from `thumbs.db`. They are never part of a bootstrap."""
+
+
+def is_system_name(name: str) -> bool:
+    """Whether one path part is a system file of an OS: its casefolded name
+    is in `SYSTEM_NAMES`, or begins with `._` (the AppleDouble file of a
+    file) or with `.trash-` (the `.Trash-1000` of a Linux volume; the
+    prefix is casefolded too). `.git`, `.idea`
+    and the like are not system names: they belong to the tools, not to an
+    OS."""
+    folded = name.casefold()
+    return (
+        folded in SYSTEM_NAMES
+        or folded.startswith("._")
+        or folded.startswith(".trash-")
+    )
+
+
 def is_template(path: PurePosixPath) -> bool:
     """Only `*.tmpl` is rendered; the rest is copied as bytes."""
     return path.name.endswith(SUFFIX)
@@ -66,9 +108,13 @@ def compose_params(bootstrap: Bootstrap) -> type[Params]:
     return bootstrap.params
 
 
-def collect_files(bootstrap: Bootstrap) -> dict[PurePosixPath, SourceFile]:
-    """All files by path; the `__init__.py` at the root of a bootstrap and
-    any `__pycache__` are left out (a nested `pkg/__init__.py` is a file).
+def collect_files(
+    bootstrap: Bootstrap, *, with_descriptor: bool = False
+) -> dict[PurePosixPath, SourceFile]:
+    """All files by path; the `__init__.py` at the root of a bootstrap, any
+    `__pycache__` and any part that `is_system_name` are left out (a nested
+    `pkg/__init__.py` is a file). With `with_descriptor` the root
+    `__init__.py` is kept: that is what `export` copies.
 
     A file of the bootstrap wins over an included one; two includes with
     one path and no file of its own there: `IncludeError`.
@@ -78,7 +124,9 @@ def collect_files(bootstrap: Bootstrap) -> dict[PurePosixPath, SourceFile]:
     files: dict[PurePosixPath, SourceFile] = {}
     for source in sorted(bootstrap.root.rglob("*")):
         path = PurePosixPath(source.relative_to(bootstrap.root).as_posix())
-        if "__pycache__" in path.parts:
+        if "__pycache__" in path.parts or any(
+            is_system_name(part) for part in path.parts
+        ):
             continue
         if source.is_symlink() and not source.is_file():
             raise BootstrapError(
@@ -87,7 +135,7 @@ def collect_files(bootstrap: Bootstrap) -> dict[PurePosixPath, SourceFile]:
             )
         if not source.is_file():
             continue
-        if path == PurePosixPath("__init__.py"):
+        if path == PurePosixPath("__init__.py") and not with_descriptor:
             continue
         files[path] = SourceFile(path, source, bootstrap.id)
     return files

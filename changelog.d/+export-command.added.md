@@ -1,0 +1,1 @@
+Added `bootstrap export [--dest DIR] [--force] [--dry-run] <bootstrap>` and `py_bootstrap.export()`, which copy a bootstrap as it is, to change it. The files of an OS (`.DS_Store`, `Thumbs.db`, ...) are no longer part of a bootstrap, and loading a bootstrap no longer leaves a `__pycache__` beside it.
