@@ -2,6 +2,8 @@
 
     bootstrap [-v | -vv | --verbosity=N] build [--dest DIR] [--force]
               [--dry-run] <bootstrap> [<params>]
+    bootstrap [-v | -vv | --verbosity=N] describe [--output FORMAT]
+              <bootstrap>
     bootstrap [-v | -vv | --verbosity=N] list [--output FORMAT]
 
 `<bootstrap>` is an id (`py/library`) or a path (begins with `./`, `../`, `/`
@@ -22,12 +24,13 @@ from __future__ import annotations
 import argparse
 
 from py_bootstrap.bootstrap import Bootstrap
-from py_bootstrap.cli import building, listing
+from py_bootstrap.cli import building, describing, listing
 from py_bootstrap.cli.common import CLI_COMMAND_NAME, Command
 from py_bootstrap.discovery import load
 
 COMMANDS: dict[str, Command] = {
     "build": building.COMMAND,
+    "describe": describing.COMMAND,
     "list": listing.COMMAND,
 }
 
@@ -37,11 +40,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     It has the global `-v`/`--verbosity` (WARNING by default, `-v` or
     `--verbosity=1` INFO, `-vv` or `--verbosity=2` DEBUG, more is DEBUG)
-    and a sub-parser per command of `COMMANDS` (now `build` and `list`;
-    `describe` and `export` join it slice by slice). The sub-parser `list`
-    has `--output` (`text`, the default, or `json`; anything else is a usage
-    error) and no more: it takes no reference and loads nothing while the
-    parser is built. The sub-parser `build` has `--dest`
+    and a sub-parser per command of `COMMANDS` (now `build`, `describe` and
+    `list`; `export` joins it slice by slice). The sub-parser `describe` has
+    `--output` (as `list`) and the `<bootstrap>` reference, and no params.
+    The sub-parser `list` has `--output` (`text`, the default, or `json`;
+    anything else is a usage error) and no more: it takes no reference and
+    loads nothing while the parser is built. The sub-parser `build` has `--dest`
     (default the current directory), `--force`, `--skip-existing` (the
     two exclude each other: a mutually exclusive group, a usage error),
     `--dry-run`, the `<bootstrap>` reference, and takes the rest of the
@@ -52,10 +56,13 @@ def build_parser() -> argparse.ArgumentParser:
     return make_parser(None)
 
 
-def build_target_parser(reference: str) -> argparse.ArgumentParser:
+def build_target_parser(
+    reference: str, command: str = "build"
+) -> argparse.ArgumentParser:
     """The root parser of `build_parser`, with the params of one bootstrap
-    added to its sub-parser `build`: the second phase of `main`, and the
-    parser that prints `bootstrap build <reference> --help`.
+    added to the sub-parser of `command` (`build` by default): the second
+    phase of `main`, and the parser that prints
+    `bootstrap build <reference> --help`.
 
     A required param is a required option; an optional one shows its
     `cli_help` (how a default is derived, never the value) and its `pattern`
@@ -67,13 +74,17 @@ def build_target_parser(reference: str) -> argparse.ArgumentParser:
     A bootstrap that cannot be loaded is a `BrokenBootstrapError` or an
     `UnknownBootstrapError`.
     """
-    return make_parser(load(reference))
+    return make_parser(load(reference), command)
 
 
-def make_parser(bootstrap: Bootstrap | None) -> argparse.ArgumentParser:
-    """The root parser; with a `bootstrap` the sub-parsers of the commands
-    that need a reference have the params of that bootstrap, else they take
-    the rest of the line."""
+def make_parser(
+    bootstrap: Bootstrap | None, command: str | None = None
+) -> argparse.ArgumentParser:
+    """The root parser. The `bootstrap` goes to the sub-parser of the
+    `command` alone (`prepare_cli_parser(sub, bootstrap)`); every other
+    sub-parser gets `None`, so a command does no work for a bootstrap that
+    is not its own (`describe` does not probe `build`'s params, nor read
+    the git config for them). Without a `bootstrap`, `command` is ignored."""
     parser = argparse.ArgumentParser(
         prog="bootstrap",
         description="Generate the skeleton of a Python project.",
@@ -96,11 +107,11 @@ def make_parser(bootstrap: Bootstrap | None) -> argparse.ArgumentParser:
     commands = parser.add_subparsers(
         dest=CLI_COMMAND_NAME, required=True, metavar="command"
     )
-    for name, command in COMMANDS.items():
+    for name, entry in COMMANDS.items():
         sub = commands.add_parser(
             name,
-            help=command.cli_help,
-            formatter_class=command.cli_formatter_cls,
+            help=entry.cli_help,
+            formatter_class=entry.cli_formatter_cls,
         )
-        command.prepare_cli_parser(sub, bootstrap)
+        entry.prepare_cli_parser(sub, bootstrap if name == command else None)
     return parser

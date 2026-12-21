@@ -10,6 +10,7 @@ from py_bootstrap.bootstrap import Bootstrap, compose_params
 from py_bootstrap.cli.common import (
     Command,
     get_option_name,
+    get_param_help,
     read_params,
     regexp_validator,
 )
@@ -67,23 +68,16 @@ def prepare_cli_parser(
     group = build_parser.add_argument_group("params of the bootstrap")
     shown = []
     for param in described.required + described.optional:
-        text = " ".join(
-            part
-            for part in (
-                param.cli_help,
-                f"(pattern: {param.pattern})" if param.pattern else "",
-            )
-            if part
-        )
+        text = get_param_help(param.cli_help, param.pattern)
         group.add_argument(
-            get_option_name(param),
+            get_option_name(param.name),
             dest=param.name,
             type=partial(regexp_validator, param.pattern),
             required=param in described.required,
             default=None,
             help=text.replace("%", "%%"),
         )
-        option = f"{get_option_name(param)} {param.name.upper()}"
+        option = f"{get_option_name(param.name)} {param.name.upper()}"
         shown.append(option if param in described.required else f"[{option}]")
     build_parser.usage = " ".join(
         [

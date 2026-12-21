@@ -9,10 +9,12 @@ import unittest
 from collections.abc import Sequence
 from unittest import mock
 
+import py_bootstrap
 from py_bootstrap.__main__ import main
 from py_bootstrap.params import NameParams
 from tests.helpers import (
     FIXTURES,
+    chdir,
     forbid_entry_points,
     isolate_git,
     isolate_logging,
@@ -890,6 +892,227 @@ class MainBuildPluginExitTestCase(unittest.TestCase):
     def test_a_keyboard_interrupt_at_import_is_not_caught(self) -> None:
         with self.assertRaises(KeyboardInterrupt):
             run(["build", str(FIXTURES / "broken_interrupt")])
+
+
+class MainDescribeTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        isolate_logging(self)
+
+    def test_the_text_is_on_stdout_with_a_newline(self) -> None:
+        code, out, err = run(["describe", ENTITY])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertEqual(
+            out,
+            "entity\n"
+            "Entity of an ingot\n"
+            "\n"
+            "required:\n"
+            "  --name  kebab or snake case "
+            "(pattern: [a-z][a-z0-9]*([-_][a-z0-9]+)*)\n"
+            "\n"
+            "files:\n"
+            "  .gitignore\n"
+            "  @PYTHON_NAME@.py\n"
+            "  README.md\n"
+            "  docs/notes.txt\n",
+        )
+
+    def test_json_is_the_dict_of_the_python_api(self) -> None:
+        code, out, err = run(["describe", "--output", "json", ENTITY])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertTrue(out.endswith("}\n"))
+        self.assertEqual(json.loads(out), py_bootstrap.describe(ENTITY))
+        self.assertEqual(
+            out,
+            json.dumps(
+                py_bootstrap.describe(ENTITY), indent=2, ensure_ascii=False
+            )
+            + "\n",
+        )
+        self.assertEqual(
+            list(json.loads(out)),
+            ["id", "description", "required", "optional", "files"],
+        )
+
+    def test_a_bootstrap_of_a_domain_is_described_by_its_id(self) -> None:
+        use_domains(self, GOOD_AND_OTHER)
+
+        code, out, err = run(["describe", "--output", "json", "good/entity"])
+
+        self.assertEqual((code, err), (0, ""))
+        data = json.loads(out)
+        self.assertEqual(data["id"], "good/entity")
+        self.assertEqual(data["description"], "Entity of a domain")
+        self.assertEqual(data["files"], ["@PYTHON_NAME@.py"])
+        self.assertEqual(data, py_bootstrap.describe("good/entity"))
+
+    def test_the_keys_of_the_entries_are_in_the_documented_order(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@REQ@ @OPT@\n"},
+            "req = Param()\nopt = Param('v')",
+        )
+
+        code, out, _ = run(["describe", "--output", "json", str(root)])
+
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual(
+            list(data["required"][0]), ["name", "pattern", "cli_help"]
+        )
+        self.assertEqual(
+            list(data["optional"][0]),
+            ["name", "pattern", "cli_help", "default"],
+        )
+
+    def test_the_output_option_may_follow_the_reference_or_not(self) -> None:
+        code, out, _ = run(["describe", ENTITY, "--output", "json"])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["id"], "entity")
+
+    def test_a_description_of_a_bootstrap_with_nothing_to_show(self) -> None:
+        root = write_bootstrap(self, {}, description="Just words")
+
+        code, out, _ = run(["describe", str(root)])
+
+        self.assertEqual((code, out), (0, "bootstrap\nJust words\n"))
+
+    def test_a_derived_default_is_null_in_json(self) -> None:
+        isolate_git(self, GIT)
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@AUTHOR@\n"},
+            "from py_bootstrap.params import git_config\n"
+            "author = Param(git_config('user.name'), cli_help='from git')",
+        )
+
+        code, out, err = run(["describe", "--output", "json", str(root)])
+
+        self.assertEqual((code, err), (0, ""))
+        data = json.loads(out)
+        self.assertEqual(data["required"], [])
+        self.assertIsNone(data["optional"][0]["default"])
+
+    def test_a_param_without_git_config_is_required(self) -> None:
+        isolate_git(self, None)
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@AUTHOR@\n"},
+            "from py_bootstrap.params import git_config\n"
+            "author = Param(git_config('user.name'), cli_help='from git')",
+        )
+
+        code, out, _ = run(["describe", "--output", "json", str(root)])
+
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual([p["name"] for p in data["required"]], ["author"])
+        self.assertEqual(data["optional"], [])
+
+    def test_describe_runs_no_work_of_the_parser_of_build(self) -> None:
+        with mock.patch(
+            "py_bootstrap.cli.building.describe",
+            side_effect=AssertionError("build's parser must not probe"),
+        ):
+            code, out, err = run(["describe", ENTITY])
+
+        self.assertEqual((code, err), (0, ""))
+        self.assertTrue(out.startswith("entity\n"))
+
+    def test_nothing_is_written(self) -> None:
+        cwd = make_tmp(self)
+        chdir(self, cwd)
+        before = sorted(
+            p
+            for p in FIXTURES.joinpath("entity").rglob("*")
+            if "__pycache__" not in p.parts
+        )
+
+        code, _, _ = run(["describe", ENTITY])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(list(cwd.iterdir()), [])
+        self.assertEqual(
+            before,
+            sorted(
+                p
+                for p in FIXTURES.joinpath("entity").rglob("*")
+                if "__pycache__" not in p.parts
+            ),
+        )
+
+    def test_it_is_in_the_help_of_the_tool(self) -> None:
+        code, out, _ = run_exit(["--help"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("describe", out)
+
+    def test_the_help_of_describe_shows_the_output_option(self) -> None:
+        code, out, _ = run_exit(["describe", ENTITY, "--help"])
+
+        self.assertEqual(code, 0)
+        self.assertIn("--output", out)
+
+    def test_an_unknown_id_is_an_error_on_stderr_alone(self) -> None:
+        use_domains(self, [("good", "tstdom_good")])
+
+        code, out, err = run(["describe", "good/nothing"])
+
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("good/nothing", err)
+
+    def test_a_broken_bootstrap_is_an_error_on_stderr_alone(self) -> None:
+        for output in ("text", "json"):
+            with self.subTest(output=output):
+                code, out, err = run(
+                    [
+                        "describe",
+                        "--output",
+                        output,
+                        str(FIXTURES / "broken_raises"),
+                    ]
+                )
+
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn("boom", err)
+
+    def test_an_undeclared_placeholder_is_an_error_with_its_place(self) -> None:
+        code, out, err = run(["describe", str(FIXTURES / "typo")])
+
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            err, "a.txt.tmpl:2: unknown placeholder @CLASS_NAEM@\n"
+        )
+        self.assertEqual(out, "")
+
+    def test_an_unknown_output_is_a_usage_error(self) -> None:
+        code, out, err = run_exit(["describe", "--output", "xml", ENTITY])
+
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("--output", err)
+
+    def test_no_reference_is_a_usage_error(self) -> None:
+        code, out, _ = run_exit(["describe"])
+
+        self.assertEqual((code, out), (2, ""))
+
+    def test_a_param_is_a_usage_error(self) -> None:
+        code, out, _ = run_exit(["describe", ENTITY, "--name", "x"])
+
+        self.assertEqual((code, out), (2, ""))
+
+    def test_info_logs_the_bootstrap_to_stderr_not_stdout(self) -> None:
+        code, out, err = run(["-v", "describe", "--output", "json", ENTITY])
+
+        self.assertEqual(code, 0)
+        json.loads(out)
+        self.assertIn("entity", err)
+        self.assertTrue(err.startswith("INFO: "), err)
 
 
 class ModuleEntryTestCase(unittest.TestCase):

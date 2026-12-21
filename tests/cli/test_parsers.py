@@ -11,7 +11,10 @@ from py_bootstrap import errors
 from py_bootstrap.__main__ import main
 from py_bootstrap.cli import COMMANDS, build_parser, build_target_parser
 from py_bootstrap.cli.common import read_params
+from py_bootstrap.cli.parsers import make_parser
+from py_bootstrap.discovery import load
 from py_bootstrap.params import NameParams
+from py_bootstrap.plan import describe as plan_describe
 from tests.helpers import (
     FIXTURES,
     forbid_entry_points,
@@ -323,6 +326,79 @@ class BuildTargetParserTestCase(unittest.TestCase):
         self.assertEqual(namespace.name, "order")
 
 
+class TargetCommandTestCase(unittest.TestCase):
+    """The bootstrap goes to the sub-parser of `command` alone."""
+
+    def probe_count(
+        self, command: str | None
+    ) -> tuple[int, argparse.Namespace]:
+        bootstrap = load(ENTITY)
+        with mock.patch(
+            "py_bootstrap.cli.building.describe", wraps=plan_describe
+        ) as probe:
+            parser = make_parser(bootstrap, command)
+            namespace = parser.parse_args(["build", ENTITY, "--name", "x"])
+        return probe.call_count, namespace
+
+    def test_a_describe_target_leaves_build_with_the_rest_of_the_line(
+        self,
+    ) -> None:
+        count, namespace = self.probe_count("describe")
+
+        self.assertEqual(namespace.params, ["--name", "x"])
+        self.assertFalse(hasattr(namespace, "name"))
+        self.assertEqual(count, 0)
+
+    def test_a_build_target_has_the_params_as_options(self) -> None:
+        count, namespace = self.probe_count("build")
+
+        self.assertEqual(namespace.name, "x")
+        self.assertEqual(count, 1)
+
+    def test_build_target_parser_takes_the_command(self) -> None:
+        parser = build_target_parser(ENTITY, "describe")
+
+        namespace = parser.parse_args(["build", ENTITY, "--name", "x"])
+
+        self.assertEqual(namespace.params, ["--name", "x"])
+
+    def test_the_default_command_of_build_target_parser_is_build(self) -> None:
+        namespace = build_target_parser(ENTITY).parse_args(
+            ["build", ENTITY, "--name", "x"]
+        )
+
+        self.assertEqual(namespace.name, "x")
+
+    def test_a_describe_parser_takes_no_param_either_way(self) -> None:
+        for command in ("describe", "build", "list"):
+            with self.subTest(command=command):
+                parser = make_parser(load(ENTITY), command)
+
+                namespace = parser.parse_args(["describe", ENTITY])
+
+                self.assertEqual(namespace.reference, ENTITY)
+                self.assertFalse(hasattr(namespace, "name"))
+
+    def test_no_command_or_an_unknown_one_gives_the_bootstrap_to_none(
+        self,
+    ) -> None:
+        for command in (None, "nothing"):
+            with self.subTest(command=command):
+                count, namespace = self.probe_count(command)
+
+                self.assertEqual(namespace.params, ["--name", "x"])
+                self.assertEqual(count, 0)
+
+    def test_without_a_bootstrap_the_command_is_ignored(self) -> None:
+        for command in (None, "build", "nothing"):
+            with self.subTest(command=command):
+                namespace = make_parser(None, command).parse_args(
+                    ["build", ENTITY, "--name", "x"]
+                )
+
+                self.assertEqual(namespace.params, ["--name", "x"])
+
+
 class ListParserTestCase(unittest.TestCase):
     def test_list_has_the_text_output_by_default(self) -> None:
         parser = build_parser()
@@ -409,10 +485,10 @@ class CommandsTestCase(unittest.TestCase):
                 self.assertIn(name, text)
                 self.assertIn(command.cli_help, text)
 
-    def test_only_build_needs_a_reference(self) -> None:
+    def test_build_and_describe_need_a_reference(self) -> None:
         self.assertEqual(
             {name for name, c in COMMANDS.items() if c.needs_reference},
-            {"build"},
+            {"build", "describe"},
         )
 
     def test_a_command_outside_the_map_is_a_usage_error(self) -> None:
