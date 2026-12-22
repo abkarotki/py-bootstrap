@@ -12,12 +12,14 @@
 
 `bootstrap` generates the skeleton of a Python project from a *bootstrap*:
 a directory of files and templates that you, or a package, provide. The tool
-ships no bootstraps of its own and has no runtime dependencies (Python 3.13
-or newer).
+ships one example bootstrap, `examples/hello`, and no presets: what a
+project looks like is yours to decide. It has no runtime dependencies
+(Python 3.13 or newer).
 
 ```bash
 pip install ak-py-bootstrap
 bootstrap list                                    # the bootstraps installed
+bootstrap build --dest=cheatsheet examples/hello --name cheatsheet   # try the example
 bootstrap describe ./my-bootstrap                 # what it asks for, what it writes
 bootstrap test ./my-bootstrap --name demo-app     # check it against the contract
 bootstrap build --dest=demo-app ./my-bootstrap --name demo-app

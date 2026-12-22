@@ -7,7 +7,8 @@ A bootstrap is a directory. Its `__init__.py` is the **descriptor**: a
 file is content: copied as bytes, or, if it is named `*.tmpl`, rendered and
 written without the suffix. The descriptor is not part of the result.
 
-The tool ships no bootstraps. They come from two places:
+The tool ships one example (`examples/hello`) and no presets. The
+bootstraps you use come from two places:
 
 - a **path** (`./dir`, `../dir`, `/dir`, `~/dir`): a directory that you have;
 - an **id** (`domain/name`): a bootstrap of a **domain**, which an installed

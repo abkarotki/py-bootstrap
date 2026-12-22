@@ -28,6 +28,7 @@ $ pip install --pre ak-py-bootstrap
 $ bootstrap --help
 ```
 
-The tool ships no bootstraps: they come from packages that
+The tool ships one example, `examples/hello` (see `bootstrap list`); the
+bootstraps that you use come from packages that
 {doc}`provide them <guides/distribute-bootstraps-as-a-plugin>` or from a
 directory you {doc}`write <guides/write-a-bootstrap>`.

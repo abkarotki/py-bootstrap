@@ -58,7 +58,9 @@ section on flows).
 `docs/concepts/architecture.md` is the short map; the accepted design with its rules and
 contracts is `docs/design/bootstraps/README.md` (its `prototype/` is a model, never imported
 by the package). Slices 1 to 5 and 7 of the 1.0 redesign are in: the core, `build`, `list`, `describe`, `export`,
-composition (`INCLUDES`, the domain `Params` and `__all__`, `pin`) and `test`. The package ships no bootstraps.
+composition (`INCLUDES`, the domain `Params` and `__all__`, `pin`) and `test`. The package ships one example
+bootstrap, `examples/hello` (`py_bootstrap/examples/`, declared as an entry point), a
+cheat sheet with a page per command; `tests/test_examples.py` keeps its pages in step with `COMMANDS`.
 
 - `errors`: the `BootstrapError` family, no constructors: `args[0]` is the message, data in
   later args read by properties; picklable.

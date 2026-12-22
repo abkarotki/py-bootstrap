@@ -1,17 +1,40 @@
 # Quickstart
 
-This makes a small bootstrap, looks at it, checks it and builds a project from
-it. It assumes `ak-py-bootstrap` is {doc}`installed <installation>`. The
+This tries the example that comes with the tool, then makes a small bootstrap
+of your own, looks at it, checks it and builds a project from it. It assumes `ak-py-bootstrap` is {doc}`installed <installation>`. The
 `console` blocks are commands for a Unix shell; on Windows use the same
 commands in PowerShell (`bootstrap ...` is the same everywhere).
 
-## 1. Make a bootstrap
+## 1. Try the example
 
-A bootstrap is a directory. Create `hello/` with these four files (in an
+The tool ships one bootstrap, `examples/hello`, to try it on:
+
+```console
+$ bootstrap list
+examples/hello  A cheat sheet of the bootstrap commands, a page per command
+$ bootstrap build --dest=cheatsheet examples/hello --name cheatsheet
+$ ls cheatsheet cheatsheet/commands
+cheatsheet:
+README.md  commands
+
+cheatsheet/commands:
+build.md  describe.md  export.md  list.md  test.md
+```
+
+A page per command, written by the command you have just used. Start from a
+copy of it to make your own, or write one from scratch as below:
+
+```console
+$ bootstrap export examples/hello --dest=./my-bootstrap
+```
+
+## 2. Make a bootstrap
+
+A bootstrap is a directory. Create `pkg/` with these four files (in an
 editor, or however you like; the name of the last directory,
 `@PYTHON_NAME@`, is literal):
 
-`hello/__init__.py`, the descriptor: what the bootstrap is and what it asks for
+`pkg/__init__.py`, the descriptor: what the bootstrap is and what it asks for
 
 ```python
 from py_bootstrap.params import NameParams, Param, computed
@@ -27,7 +50,7 @@ class Params(NameParams):
         return f"import {self.python_name}"
 ```
 
-`hello/README.md.tmpl`
+`pkg/README.md.tmpl`
 
 ```text
 # @TITLE@
@@ -35,13 +58,13 @@ class Params(NameParams):
 License: @LICENSE@. Use it with `@IMPORT_LINE@`.
 ```
 
-`hello/dot-gitignore`
+`pkg/dot-gitignore`
 
 ```text
 __pycache__/
 ```
 
-`hello/@PYTHON_NAME@/__init__.py.tmpl`
+`pkg/@PYTHON_NAME@/__init__.py.tmpl`
 
 ```text
 """@TITLE@."""
@@ -50,7 +73,7 @@ __pycache__/
 The tree is:
 
 ```text
-hello
+pkg
 ├── __init__.py
 ├── README.md.tmpl
 ├── dot-gitignore
@@ -63,11 +86,11 @@ hello
 rendered and written without the suffix. `dot-gitignore` is written as
 `.gitignore`, and the name of the directory is rendered too.
 
-## 2. See what it asks for
+## 3. See what it asks for
 
 ```console
-$ bootstrap describe ./hello
-hello
+$ bootstrap describe ./pkg
+pkg
 A tiny Python package
 
 required:
@@ -82,27 +105,27 @@ files:
   README.md
 ```
 
-`bootstrap build ./hello --help` shows the same params as options.
+`bootstrap build ./pkg --help` shows the same params as options.
 
-## 3. Check it
+## 4. Check it
 
 ```console
-$ bootstrap test ./hello --name demo-app
-hello: ok
+$ bootstrap test ./pkg --name demo-app
+pkg: ok
 ```
 
 `test` finds a placeholder that is not declared, a param that no file uses, a
 default that does not match its pattern, and builds into a temporary
 directory. A problem is a line on stdout and the exit code 1.
 
-## 4. Build
+## 5. Build
 
 ```console
-$ bootstrap build --dry-run ./hello --name demo-app
+$ bootstrap build --dry-run ./pkg --name demo-app
 .gitignore
 README.md
 demo_app/__init__.py
-$ bootstrap build --dest=demo-app ./hello --name demo-app
+$ bootstrap build --dest=demo-app ./pkg --name demo-app
 $ cat demo-app/README.md
 # Demo App
 

@@ -2,9 +2,9 @@
 
 `bootstrap` generates the skeleton of a Python project from a *bootstrap*: a
 directory of files and templates that you, or a package, provide. It uses
-nothing but the standard library, and it ships no bootstraps of its own:
-what a project should look like is your choice (or your team's), and the
-tool only makes it repeatable.
+nothing but the standard library, and it ships no presets, only one example
+to try it on: what a project should look like is your choice (or your
+team's), and the tool only makes it repeatable.
 
 ```console
 $ pip install ak-py-bootstrap
