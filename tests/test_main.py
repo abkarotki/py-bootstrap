@@ -1311,3 +1311,44 @@ class MainExportTestCase(unittest.TestCase):
         self.assertEqual((code, out), (1, ""))
         self.assertNotEqual(err, "")
         self.assertFalse((self.root / "copy").exists())
+
+
+class NonStrValueTestCase(unittest.TestCase):
+    """A derived value that is no `str` is the usual error of `main`, one
+    line and no traceback, for every command that reads the params."""
+
+    def setUp(self) -> None:
+        isolate_logging(self)
+        self.dest = make_tmp(self) / "out"
+
+    def targets(self) -> dict[str, str]:
+        computed = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "n=@COUNT@"},
+            "@computed\ndef count(self) -> str:\n    return 3\n",
+            name="cint",
+        )
+        default = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "n=@COUNT@"},
+            "count = Param(lambda p: 3)",
+            name="cdef",
+        )
+        return {"computed": str(computed), "default": str(default)}
+
+    def test_each_command_gives_the_usual_error(self) -> None:
+        commands = {
+            "build": lambda ref: ["build", "--dest", str(self.dest), ref],
+            "describe": lambda ref: ["describe", ref],
+        }
+        for kind, ref in self.targets().items():
+            for command, argv in commands.items():
+                with self.subTest(kind=kind, command=command):
+                    code, out, err = run(argv(ref))
+
+                    self.assertEqual((code, out), (1, ""))
+                    self.assertIn("count", err)
+                    self.assertIn("int", err)
+                    self.assertNotIn("Traceback", err)
+                    self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertFalse(self.dest.exists())

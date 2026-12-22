@@ -271,3 +271,26 @@ class FaultyTargetTestCase(TestCase):
         run_main(["test", self.faulty()])
 
         self.assertEqual(list(self.cwd.iterdir()), [])
+
+
+class NonStrValueTestCase(TestCase):
+    def test_it_is_one_problem_line_and_no_traceback(self) -> None:
+        targets = {
+            "computed": ("@computed\ndef count(self) -> str:\n    return 3\n"),
+            "default": "count = Param(lambda p: 3)",
+        }
+        for kind, body in targets.items():
+            with self.subTest(kind=kind):
+                root = write_bootstrap(
+                    self, {"a.txt.tmpl": "n=@COUNT@"}, body, name=kind
+                )
+
+                code, out, err = run_main(["test", str(root)])
+
+                self.assertEqual(code, 1)
+                self.assertEqual(err, "")
+                lines = out.splitlines()
+                self.assertEqual(len(lines), 1)
+                self.assertTrue(lines[0].startswith(load(root).id), lines[0])
+                self.assertIn("count", lines[0])
+                self.assertIn("int", lines[0])

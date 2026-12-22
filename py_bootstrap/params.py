@@ -79,7 +79,8 @@ class Param:
 
 
 class computed:  # noqa: N801 - a decorator, spelled like one
-    """A derived value: a method of a `Params` class that returns a string.
+    """A derived value: a method of a `Params` class that returns a string
+    (anything else is a `BootstrapError` naming it).
 
     Lazy and cached per instance; not an option, so it cannot be given.
     What it reads brings those params: a template that uses it makes the
@@ -217,13 +218,19 @@ class Params:
     def _compute(self, attr: Param | computed) -> str:
         if isinstance(attr, computed):
             try:
-                return attr.func(self)
+                value = attr.func(self)
             except BootstrapError:
                 raise
             except Exception:
                 if not self._silent:
                     raise
                 return UNDEFINED  # it did not survive UNDEFINED
+            if not isinstance(value, str):
+                raise BootstrapError(
+                    f"{attr.name}: a @computed must return a str, "
+                    f"not {type(value).__name__}"
+                )
+            return value
         if attr.name in self._given:
             value = self._given[attr.name]
         elif attr.default is None:
@@ -240,6 +247,11 @@ class Params:
                     f"{attr.name}: no value could be derived: {miss}",
                     attr.name,
                 ) from miss
+            if not isinstance(value, str):
+                raise BootstrapError(
+                    f"{attr.name}: a default must return a str, "
+                    f"not {type(value).__name__}"
+                )
         else:
             value = attr.default
         return value if self._silent else check_value(attr, value)
