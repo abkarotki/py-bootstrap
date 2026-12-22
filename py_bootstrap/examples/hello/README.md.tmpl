@@ -1,0 +1,18 @@
+# @TITLE@
+
+A cheat sheet of the `bootstrap` commands. It was made by
+
+    bootstrap build --dest=@HYPHEN_NAME@ examples/hello --name @NAME@
+
+so you have already used one of them. One page per command:
+
+- [`build`](commands/build.md): build a bootstrap into a directory
+- [`describe`](commands/describe.md): show the params and the files of a bootstrap
+- [`export`](commands/export.md): copy a bootstrap as it is, to change it
+- [`list`](commands/list.md): list the installed bootstraps
+- [`test`](commands/test.md): check a bootstrap against the contract
+
+Every page ends with what to try next. To make a bootstrap of your own, start
+from a copy of this one:
+
+    bootstrap export examples/hello --dest=./my-bootstrap

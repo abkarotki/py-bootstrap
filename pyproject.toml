@@ -31,6 +31,9 @@ changelog = "https://github.com/abkarotki/py-bootstrap/blob/main/CHANGELOG.md"
 [project.scripts]
 bootstrap = "py_bootstrap.__main__:main"
 
+[project.entry-points.py_bootstrap]
+examples = "py_bootstrap.examples"
+
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14"]
 build-backend = "uv_build"
