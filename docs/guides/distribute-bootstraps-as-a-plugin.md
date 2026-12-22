@@ -32,6 +32,10 @@ A directory is a bootstrap if its name matches `^[a-z]\w*$` and its
 $ bootstrap build <domain>/<name> --help
 ```
 
+To share params across the domain and to choose what is offered, see
+{doc}`compose-bootstraps`; to test the domain from your own suite, see
+{doc}`test-a-bootstrap`.
+
 A plugin is imported only when it is the target (`bootstrap list` is the one
 command that imports them all), so a broken one breaks its own commands only
 and `list` shows it as `BROKEN` with the reason.

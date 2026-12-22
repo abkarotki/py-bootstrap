@@ -3,47 +3,102 @@
 A bootstrap is a directory:
 
 ```text
-my-bootstrap
-├── __init__.py            # the descriptor, not copied
+hello
+├── __init__.py            # the descriptor: DESCRIPTION and Params
 ├── README.md.tmpl
 ├── dot-gitignore
 └── @PYTHON_NAME@
     └── __init__.py.tmpl
 ```
 
-`__init__.py`:
+## The descriptor
 
 ```python
-from py_bootstrap.params import NameParams
+from py_bootstrap.params import NameParams, Param, computed
 
-DESCRIPTION = "My skeleton"
+DESCRIPTION = "A tiny Python package"
 
 
 class Params(NameParams):
-    pass
+    license = Param("MIT", pattern=r"[A-Za-z0-9.+-]+", cli_help="SPDX id")
+
+    @computed
+    def import_line(self) -> str:
+        return f"import {self.python_name}"
 ```
 
-- Files ending in `.tmpl` are rendered (`@NAME@` is a placeholder, `@@` a
-  literal `@`) and written without the suffix. Other files are copied as bytes.
-- Names are rendered too; a name beginning with `dot-` gets a leading dot.
-- Only the execute bit of a file is kept: it is written as `0o755` if the
-  source is executable, else `0o644`.
+`DESCRIPTION` is one line (more is allowed) shown by `list` and `describe`.
+`Params` is a class that derives from `py_bootstrap.params.Params`. The
+descriptor is not copied to the result (`export` copies it).
+
+## Files and templates
+
+- A file named `*.tmpl` is rendered and written without the suffix; any other
+  file is copied as bytes. A template must be UTF-8.
+- `@NAME@` is a placeholder, `@@` a literal `@`. Braces are ordinary text, so
+  Python, shell and JSON need no escaping.
+- Names are rendered too (`@PYTHON_NAME@/` becomes `demo_app/`), and a name
+  that begins with `dot-` gets a leading dot (`dot-gitignore` is
+  `.gitignore`).
+- Only the execute bit of a file is kept: `0o755` if the source is
+  executable, else `0o644`.
 - A symlink to a file is copied as that file; a symlink to a directory (or a
-  broken one) is an error naming its path.
-- A `.git/` directory inside a bootstrap directory is copied like any other.
-- Add your own options as `Param(...)` attributes, derived values as
-  `@computed` methods.
+  broken one) is an error naming it. Files of an OS (`.DS_Store`,
+  `Thumbs.db`, `._*`) and `__pycache__` are never part of a bootstrap.
+
+A placeholder `@PYTHON_NAME@` reads the param `python_name`. A placeholder with
+no such param is an error that names it.
+
+## Params
+
+An attribute of `Params` is a value that a placeholder can read:
+
+`Param(default=None, *, pattern="", cli_help="")`
+: An option of the CLI and a keyword of `build`. With no default it is
+  required. A default is a string, or a function of the params that returns
+  one (`git_config("user.email")`, `pin("my-lib")`, or your own); a function
+  that raises `MissingValueError` makes the param required (no `git config`
+  set, the distribution is not installed). The `pattern` is a regular
+  expression that the **whole** value must match; `--help` and `describe` show
+  it and the CLI refuses a value that does not match. `cli_help` is the line
+  shown by `--help`.
+
+`@computed`
+: A method that derives a value from the other params. It is read lazily and
+  must return a `str` (anything else is an error naming the param).
+
+`NameParams`
+: Brings `name` (kebab or snake case) and what is derived from it:
+  `python_name`, `hyphen_name`, `upper_name`, `class_name`, `title`.
+
+`git_config(key)`
+: A default read from `git config KEY` of the current directory.
+
+`pin(dist)`
+: A default: the range of an installed distribution, `>=1.2.3,<1.3` for
+  `1.2.3` (a bootstrap pins the version of the library it was written for).
+
+Params of a bootstrap are static: a typo in a name is an error of the class,
+not of a template at the end of a build.
+
+## Start from a copy
+
+```console
+$ bootstrap export <domain>/<name> --dest ./mine
+```
+
+copies a bootstrap as it is: templates not rendered, the descriptor included,
+nothing of the includes (they stay includes). An existing file is an error
+(`--force` overwrites, `--dry-run` only lists); `--dest` is `./<name>` by
+default. `bootstrap build ./mine ...` then builds the copy. In Python:
+`py_bootstrap.export("<domain>/<name>")`.
 
 ## Try it
 
-A path that begins with `./`, `../`, `/` or `~` is the bootstrap itself, no
-install needed:
-
 ```console
-$ bootstrap build --dry-run ./my-bootstrap --name demo-app
-$ bootstrap build --dest=out ./my-bootstrap --name demo-app
+$ bootstrap describe ./hello
+$ bootstrap test ./hello --name demo-app
+$ bootstrap build --dry-run ./hello --name demo-app
 ```
 
-`--dry-run` prints the paths that would be written. An unknown placeholder, a
-missing param, a `@computed` that raises, or a destination outside `--dest`
-(or with a NUL byte) is reported before anything is written.
+See {doc}`test-a-bootstrap` for what `test` checks.

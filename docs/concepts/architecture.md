@@ -1,44 +1,10 @@
 # Architecture
 
 The accepted design, with its rules and decisions, is
-[`docs/design/bootstraps/README.md`](https://github.com/ABKorotky/py-bootstrap/blob/main/docs/design/bootstraps/README.md).
-This page is the short map of the code.
+[`docs/design/bootstraps/README.md`](https://github.com/abkarotki/py-bootstrap/blob/main/docs/design/bootstraps/README.md).
+This page is the short map of the code, for those who change the tool.
 
-## Bootstraps
-
-A **bootstrap** is a directory:
-
-- `__init__.py` is its descriptor: a `DESCRIPTION` and a `Params` class. It
-  is not copied to the result (`export` copies it);
-- every other file, save the files of an OS, is content: copied as bytes,
-  or, if named `*.tmpl`, rendered and written without the suffix.
-
-A bootstrap may include others (`INCLUDES` in the descriptor, ids
-`domain/name`; a bootstrap by a path may also name paths relative to its
-directory): their files and params are its own, and its own files win. The
-package of a domain may hold a `Params` class, mixed into every bootstrap of
-the domain, and an `__all__`, the list of the bootstraps it offers (the others
-can only be included). `list` composes each bootstrap too, so a conflict of
-params, a clash of files or a symlink to a directory shows as broken. The
-params are built recursively: the own class, the composed class of each
-include in order, then the domain class, so an include keeps what it overrides.
-
-The tool ships no bootstraps of its own: they come from installed packages
-(domains) or from a directory given by a path.
-
-## Placeholders
-
-A placeholder is `@NAME@`; `@@` is a literal `@`. Braces are ordinary text.
-File and directory names are rendered too, and a name that begins with
-`dot-` is written with a leading dot (`dot-gitignore` is `.gitignore`).
-
-## Params
-
-The params of a bootstrap are a `Params` class. An attribute is either a
-`Param` (an option of the CLI and of `build(...)`, with a pattern, a default
-and a help) or a `@computed` value derived from the others. A placeholder
-`@PYTHON_NAME@` reads the param `python_name`. A value must match the
-pattern as a whole.
+For what bootstraps, placeholders and params are, see {doc}`how-it-works`.
 
 ## Modules
 

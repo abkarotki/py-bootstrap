@@ -3,6 +3,7 @@
 
 import os
 import sys
+from datetime import date
 from importlib.metadata import version as _dist_version
 
 sys.path.insert(0, os.path.abspath(".."))
@@ -11,7 +12,7 @@ sys.path.insert(0, os.path.abspath(".."))
 
 project = "Py Bootstrap"
 author = "Aliaksandr Karotki"
-copyright = f"2025, {author}"
+copyright = f"2025-{date.today().year}, {author}"
 
 # Derived from the installed distribution (the version of `pyproject.toml`).
 # `release` is the full version, `version` the short X.Y.
