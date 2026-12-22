@@ -78,6 +78,13 @@ pattern as a whole.
 : The Python API: a bootstrap copied as it is, to change it (`export`);
   files of an OS (`.DS_Store`, `Thumbs.db`) are never part of a bootstrap.
 
+`testing`
+: For the author of a domain: `BootstrapContractMixin` (one `subTest` per
+  bootstrap of a domain), `check` and `check_bootstrap` (the contract of one
+  bootstrap, a line per problem) and `built` (a build in a temporary
+  directory). Not re-exported from `py_bootstrap`; the CLI command `test`
+  is the same contract for one bootstrap.
+
 `cli`
 : The two-phase command line: the first phase reads the command and the
   reference, the second loads that one bootstrap and adds its params as
@@ -87,7 +94,8 @@ pattern as a whole.
   prints them with `--output text` or `json`, a broken one with its reason;
   `describe` prints the params and the files of one bootstrap (`--output
   text|json`); `export` copies one bootstrap to `--dest` and prints the
-  files.
+  files; `test` checks one bootstrap against the contract (a line per
+  problem on stdout and exit 1, or `<id>: ok`).
 
 `__main__`
 : `main`, the entry of the script `bootstrap` and of

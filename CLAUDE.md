@@ -57,9 +57,8 @@ section on flows).
 
 `docs/concepts/architecture.md` is the short map; the accepted design with its rules and
 contracts is `docs/design/bootstraps/README.md` (its `prototype/` is a model, never imported
-by the package). Slices 1 to 5 of the 1.0 redesign are in: the core, `build`, `list`, `describe`, `export` and
-composition (`INCLUDES`, the domain `Params` and `__all__`, `pin`); `py_bootstrap.testing`
-comes in a later slice. The package ships no bootstraps.
+by the package). Slices 1 to 5 and 7 of the 1.0 redesign are in: the core, `build`, `list`, `describe`, `export`,
+composition (`INCLUDES`, the domain `Params` and `__all__`, `pin`) and `test`. The package ships no bootstraps.
 
 - `errors`: the `BootstrapError` family, no constructors: `args[0]` is the message, data in
   later args read by properties; picklable.
@@ -79,6 +78,10 @@ comes in a later slice. The package ships no bootstraps.
   `plan.describe` plus `id` and `description` (the JSON of `bootstrap describe`).
 - `export`: `export(reference, dest)` and `export_bootstrap(bootstrap, dest)`, a bootstrap
   copied as it is (descriptor included, no system files: `bootstrap.is_system_name`).
+- `testing`: for the author of a domain (not re-exported by `py_bootstrap`): `check` and
+  `check_bootstrap` (one line per problem: `diagnose` of the bootstrap and of each include,
+  defaults against their patterns, a build into a temporary directory), `built` (a context
+  manager) and `BootstrapContractMixin` (a `subTest` per bootstrap of `DOMAIN`, `PARAMS`).
 - `log`: the one logger of the package, `get_logger()`, and `configure`, the
   stderr setup that `main` calls once; the other modules only write to it.
 - `discovery`: domains are entry points of the group `py_bootstrap`; a bootstrap is a
@@ -93,7 +96,7 @@ comes in a later slice. The package ships no bootstraps.
   is offered; a hidden bootstrap can still be included); a bad one breaks the whole domain.
 - `cli/`: the CLI package, in layers; `__init__` only re-exports. `common`: `Command` (data)
   and a param as an option (`get_option_name`, `regexp_validator`, `read_params`). One module
-  per command (`building`, `describing`, `listing`: `prepare_cli_parser`, `run` and its `COMMAND`) on top
+  per command (`building`, `describing`, `listing`, `testing`: `prepare_cli_parser`, `run` and its `COMMAND`) on top
   of it. `parsers`: `COMMANDS`, the map of name to `Command` (a name lives only as a key of
   the map; a new command is a module and one entry), and the parsers: phase 1
   (`build_parser()`) reads the command and the reference (rest of the line is

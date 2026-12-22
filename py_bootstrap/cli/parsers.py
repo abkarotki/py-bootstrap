@@ -26,7 +26,7 @@ from __future__ import annotations
 import argparse
 
 from py_bootstrap.bootstrap import Bootstrap
-from py_bootstrap.cli import building, describing, exporting, listing
+from py_bootstrap.cli import building, describing, exporting, listing, testing
 from py_bootstrap.cli.common import CLI_COMMAND_NAME, Command
 from py_bootstrap.discovery import load
 
@@ -35,6 +35,7 @@ COMMANDS: dict[str, Command] = {
     "describe": describing.COMMAND,
     "export": exporting.COMMAND,
     "list": listing.COMMAND,
+    "test": testing.COMMAND,
 }
 
 
