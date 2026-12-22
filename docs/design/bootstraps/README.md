@@ -139,7 +139,9 @@ class NameParams(Params):
 - A `@computed` method is a **derived value**: lazy, cached, typed (`self`
   is the class, mypy checks what it reads), not an option and not to be
   given. Whoever needs to override one declares a `Param` with a default.
-  A subclass overrides a `Param` or a `@computed` as any attribute.
+  A subclass overrides a `Param` or a `@computed` as any attribute. A
+  `@computed` or a default function must return a `str`: anything else is a
+  `BootstrapError` naming the param and the type, not a traceback.
 - Values are read on use. A `@computed` that no template uses is not run;
   one that is used and reads a `Param` brings that `Param` (`@PYTHON_VERSION_MINOR@`
   brings `python`; `@CLASS_NAME@` makes `name` required).
@@ -685,7 +687,9 @@ class TestIngots(BootstrapContractMixin, unittest.TestCase):
   has its own id there), also a fault of reading its files; one fault is
   one line, however many steps meet it (a conflict of bases, a template
   that is not UTF-8); a fault that is not a `BootstrapError`, such as a
-  `@computed` that returns an `int`, is a line too: `<id>: <Type>: <message>`.
+  `@computed` that raises a `ValueError`, is a line too:
+  `<id>: <Type>: <message>`. A `@computed` or a default that returns what is
+  not a `str` is a `BootstrapError` naming it, so a line like any other.
 
   `check` of a path that is a file, not a directory, is one line, the
   error of the load.

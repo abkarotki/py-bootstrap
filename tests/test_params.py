@@ -4,6 +4,7 @@ import subprocess
 import unittest
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
 from unittest import mock
 
 from py_bootstrap import errors
@@ -755,3 +756,119 @@ class PinThroughParamTestCase(unittest.TestCase):
 
         self.assertIn("not installed", str(caught.exception))
         self.assertIn("not-installed-dist-xyz", str(caught.exception))
+
+
+def an_int(params: Params) -> Any:
+    """A default function that returns what it must not."""
+    return 3
+
+
+class NonStrValueTestCase(unittest.TestCase):
+    """A derived value that is no `str` is the fault of the bootstrap, found
+    where it is made: a plain `BootstrapError` naming it and its type."""
+
+    def assert_plain_error(self, caught: Any, *names: str) -> None:
+        self.assertIs(type(caught.exception), errors.BootstrapError)
+        for name in names:
+            self.assertIn(name, str(caught.exception))
+
+    def test_a_computed_that_returns_an_int_is_an_error(self) -> None:
+        class P(Params):
+            @computed
+            def count(self) -> str:
+                return cast(str, 3)
+
+        with self.assertRaises(errors.BootstrapError) as caught:
+            P().count
+
+        self.assert_plain_error(caught, "count", "int")
+
+    def test_a_computed_that_returns_an_int_is_an_error_when_silent(
+        self,
+    ) -> None:
+        class P(Params):
+            @computed
+            def count(self) -> str:
+                return cast(str, 3)
+
+        with self.assertRaises(errors.BootstrapError) as caught:
+            P(silent=True)["count"]
+
+        self.assert_plain_error(caught, "count", "int")
+
+    def test_a_computed_that_returns_none_is_an_error(self) -> None:
+        class P(Params):
+            @computed
+            def count(self) -> str:
+                return cast(str, None)
+
+        with self.assertRaises(errors.BootstrapError) as caught:
+            P().count
+
+        self.assert_plain_error(caught, "count", "None")
+
+    def test_a_default_that_returns_an_int_is_an_error(self) -> None:
+        class P(Params):
+            count = Param(an_int)
+
+        with self.assertRaises(errors.BootstrapError) as caught:
+            P().count
+
+        self.assert_plain_error(caught, "count", "int")
+
+    def test_a_default_that_returns_an_int_is_an_error_when_silent(
+        self,
+    ) -> None:
+        class P(Params):
+            count = Param(an_int)
+
+        with self.assertRaises(errors.BootstrapError) as caught:
+            P(silent=True)["count"]
+
+        self.assert_plain_error(caught, "count", "int")
+
+    def test_a_default_that_returns_an_int_with_a_pattern_is_an_error(
+        self,
+    ) -> None:
+        class P(Params):
+            count = Param(an_int, pattern=r"\d+")
+
+        with self.assertRaises(errors.BootstrapError) as caught:
+            P().count
+
+        self.assert_plain_error(caught, "count", "int")
+
+    def test_a_computed_that_returns_a_str_subclass_is_valid(self) -> None:
+        class Tag(str):
+            pass
+
+        class P(Params):
+            @computed
+            def tag(self) -> str:
+                return Tag("t")
+
+        self.assertEqual(P().tag, "t")
+
+    def test_a_computed_that_returns_undefined_stays_undefined_when_silent(
+        self,
+    ) -> None:
+        class P(Params):
+            name = Param()
+
+            @computed
+            def same(self) -> str:
+                return self.name
+
+        self.assertIs(P(silent=True)["same"], UNDEFINED)
+
+    def test_a_computed_that_fails_on_undefined_is_still_undefined(
+        self,
+    ) -> None:
+        class P(Params):
+            name = Param()
+
+            @computed
+            def number(self) -> str:
+                return str(int(self.name))
+
+        self.assertIs(P(silent=True)["number"], UNDEFINED)

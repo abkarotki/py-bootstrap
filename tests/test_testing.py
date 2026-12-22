@@ -614,13 +614,13 @@ class LineBeginsWithIdTestCase(TestCase):
 
 
 class NotABootstrapErrorTestCase(TestCase):
-    def test_a_computed_that_returns_an_int_is_one_line_with_its_type(
+    def test_a_computed_that_raises_is_one_line_with_its_type(
         self,
     ) -> None:
         body = """
         @computed
-        def number(self) -> int:
-            return 1
+        def number(self) -> str:
+            raise ValueError("no number")
         """
         root = write_bootstrap(self, {"a.txt.tmpl": "@NUMBER@"}, body)
 
@@ -628,7 +628,57 @@ class NotABootstrapErrorTestCase(TestCase):
 
         self.assertEqual(len(problems), 1)
         self.assertTrue(problems[0].startswith(load(root).id), problems[0])
-        self.assertIn("TypeError", problems[0])
+        self.assertIn("ValueError", problems[0])
+
+    def test_a_file_that_cannot_be_read_is_one_line_with_its_type(
+        self,
+    ) -> None:
+        # an `OSError` is no `BootstrapError` of the core: `<id>: <Type>: ...`
+        root = write_bootstrap(self, {"x.txt": "x"})
+        os.chmod(root / "x.txt", 0)
+        self.addCleanup(os.chmod, root / "x.txt", 0o600)
+        if os.access(root / "x.txt", os.R_OK):
+            self.skipTest("the file is readable anyway (running as root)")
+
+        problems = testing.check(root)
+
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith(load(root).id), problems[0])
+        self.assertIn("PermissionError", problems[0])
+
+    def test_a_message_that_begins_with_the_id_is_not_prefixed_again(
+        self,
+    ) -> None:
+        # the core names the id itself in a conflict of bases
+        qr = (
+            HEAD
+            + "class Q(_Base):\n    q = Param('q')\n\n\n"
+            + "class R(_Base):\n    r = Param('r')\n"
+        )
+
+        def descriptor(first: str, second: str) -> str:
+            return (
+                f"{HEAD}from tsttd_pkg import Q, R\n\n"
+                'DESCRIPTION = "A test"\n\n\n'
+                f"class Params({first}, {second}): ...\n"
+            )
+
+        make_domain_tree(
+            self,
+            "tsttd_pkg",
+            {
+                "__init__.py": qr,
+                "x/__init__.py": descriptor("Q", "R"),
+                "y/__init__.py": descriptor("R", "Q"),
+                "xy/__init__.py": includes_source(["tsttd/x", "tsttd/y"]),
+            },
+        )
+        patch_entry_points(self, [("tsttd", "tsttd_pkg")])
+
+        (line,) = testing.check("tsttd/xy")
+
+        self.assertTrue(line.startswith("tsttd/xy: "), line)
+        self.assertEqual(line.count("tsttd/xy: "), 1)
 
     def test_a_default_function_that_raises_is_a_line_naming_the_param(
         self,
@@ -651,6 +701,36 @@ class NotABootstrapErrorTestCase(TestCase):
 
         self.assertEqual(len(problems), 1)
         self.assertIn("boom", problems[0])
+
+
+class NonStrValueTestCase(TestCase):
+    def test_a_computed_that_returns_an_int_is_one_line(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "n=@COUNT@"},
+            "@computed\ndef count(self) -> str:\n    return 3\n",
+        )
+
+        problems = testing.check(root)
+
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith(load(root).id), problems[0])
+        self.assertIn("count", problems[0])
+        self.assertIn("int", problems[0])
+
+    def test_a_default_that_returns_an_int_is_one_line(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "n=@COUNT@"},
+            "count = Param(lambda p: 3)",
+        )
+
+        problems = testing.check(root)
+
+        self.assertEqual(len(problems), 1)
+        self.assertTrue(problems[0].startswith(load(root).id), problems[0])
+        self.assertIn("count", problems[0])
+        self.assertIn("int", problems[0])
 
 
 class CheckTestCase(TestCase):
