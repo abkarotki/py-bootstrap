@@ -477,10 +477,10 @@ class CommandsTestCase(unittest.TestCase):
                 self.assertIn(name, text)
                 self.assertIn(command.cli_help, text)
 
-    def test_build_describe_and_export_need_a_reference(self) -> None:
+    def test_build_describe_export_and_test_need_a_reference(self) -> None:
         self.assertEqual(
             {name for name, c in COMMANDS.items() if c.needs_reference},
-            {"build", "describe", "export"},
+            {"build", "describe", "export", "test"},
         )
 
     def test_a_command_outside_the_map_is_a_usage_error(self) -> None:

@@ -58,6 +58,22 @@ bootstrap describe ./my-bootstrap --output json   # the same, for a program
 The required params, the optional ones with their defaults, and the files
 that would be written. From Python: `py_bootstrap.describe("./my-bootstrap")`.
 
+### Checking a bootstrap
+```bash
+bootstrap test ./my-bootstrap --name x   # a line per problem, or "<id>: ok"
+```
+It checks one bootstrap against the contract of the framework: no
+placeholder that is not declared, no own param that no file uses, every
+default matching its pattern, and a build into a temporary directory that
+succeeds. The exit code is 1 on a problem. The same contract for a whole
+domain is `py_bootstrap.testing.BootstrapContractMixin`:
+```python
+class TestIngots(BootstrapContractMixin, unittest.TestCase):
+    DOMAIN = "ingots"
+    PARAMS = {"ingots/entity": {"name": "order"}}  # required params, by id
+```
+From Python: `py_bootstrap.testing.check("./my-bootstrap", {"name": "x"})`.
+
 ### Starting a bootstrap of your own
 ```bash
 bootstrap export <domain>/<name>              # copies it to ./<name>

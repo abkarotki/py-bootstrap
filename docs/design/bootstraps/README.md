@@ -201,8 +201,9 @@ class declares with what the files use:
 The own class is the class body of the descriptor, so a descriptor always
 has one (`class Params(NameParams): ...`), also when it is empty; a
 descriptor that points straight at a shared mixin counts its attributes as
-its own. The includes are diagnosed with their own.
-`py_bootstrap.testing` runs `diagnose` for every bootstrap of a domain.
+its own. `diagnose` takes the bootstrap alone; an include is diagnosed by its
+own call, and `py_bootstrap.testing` makes that call for each include of the
+bootstrap it checks, offered or hidden, and for every bootstrap of a domain.
 
 What the class does not give: mypy cannot see the strings `@NAME@` of a
 template. Static are the layout, the types of the attributes and the
@@ -631,6 +632,95 @@ then changed).
   tool adds nothing and flattens nothing (it still loads the includes, so
   one that cannot be found is an `IncludeError`).
 
+### Testing
+
+`py_bootstrap.testing` is for the author of a domain: the contract of the
+framework, checked on every bootstrap, in three lines.
+
+```python
+class TestIngots(BootstrapContractMixin, unittest.TestCase):
+    DOMAIN = "ingots"
+    PARAMS = {"ingots/entity": {"name": "order"}}
+```
+
+- `BootstrapContractMixin` is a mixin, not a `TestCase` (so that `unittest` never
+  collects it on its own); it has one test, which
+  runs a `subTest` per bootstrap of `DOMAIN` that `list_bootstraps` shows,
+  so one failure does not hide the others. A bootstrap shown broken, and a
+  domain that failed whole, is a failure with the reason; an empty domain,
+  or one that is not installed, is a failure that names it. A bootstrap that
+  `__all__` hides is not tested on its own: the ones that include it
+  cover its files.
+- `PARAMS` gives the values of the required params by id; the optional
+  ones keep their defaults. A bootstrap with no required param needs no
+  entry. A required param with no value is a failure that names it. A key
+  of `PARAMS` that is no bootstrap the domain offers (one that `__all__`
+  hides included) is a failure too: it is almost always a typo, and its
+  values would never be used. A class that
+  mixes the mixin in and sets no `DOMAIN` fails with a message that says
+  so.
+- The contract of one bootstrap, `check(reference, params=None)` (and
+  `check_bootstrap(bootstrap, params=None)` for one already loaded, as
+  `describe` has `describe_bootstrap`), gives one line per problem and an
+  empty tuple for a good one; it needs no `unittest`, so a script or an
+  agent can call it:
+  1. it loads (`BrokenBootstrapError` and `IncludeError` are problems; only
+     `check` has this step);
+  2. `diagnose` is empty: no placeholder that is not declared, no param of
+     its own class that no file uses; and the same for each include,
+     recursively, whether or not `__all__` offers it: an include may use a
+     param that only its includer declares (a base that the includer
+     completes), so its placeholders are checked against the composed class
+     of the bootstrap checked, which is the class `build` renders every file
+     with, and its own params against its own class;
+  3. the default of every `Param` matches its own `pattern` (what `describe`
+     shows as it is and `build` refuses); a default function is run with
+     the values of `params`; one that cannot be derived because a value is
+     missing is left to step 4, which reports it, and one that raises
+     anything else is a problem;
+  4. a `build` into an empty temporary directory succeeds with `params`, and
+     nothing is left behind.
+
+  Every line begins with the id of the bootstrap it is about (an include
+  has its own id there), also a fault of reading its files; one fault is
+  one line, however many steps meet it (a conflict of bases, a template
+  that is not UTF-8); a fault that is not a `BootstrapError`, such as a
+  `@computed` that returns an `int`, is a line too: `<id>: <Type>: <message>`.
+
+  `check` of a path that is a file, not a directory, is one line, the
+  error of the load.
+- `built(reference, params=None)` is a context manager that builds into a
+  temporary directory, gives its `Path` and removes it on exit: the author
+  writes the checks of the content (names, the files of the result) on
+  top of it. The contract checks nothing of the content.
+- Only the standard library; nothing is written outside the temporary
+  directory.
+
+The same contract on the command line, for the author at his desk and for
+an agent:
+
+```
+bootstrap test <bootstrap> [<params>]
+```
+
+`<bootstrap>` is an id or a path, as for `build` (`bootstrap test ./` is
+the bootstrap in the current directory), and the params are options of the
+target, as in `build` (`bootstrap test ./ --name order`; `--help` after the
+reference shows them, a missing required one is a usage error). `test` is
+the one command that must work on a faulty bootstrap, and `describe`, which
+gives `build` its options, fails on a placeholder that is not declared; so
+when it fails, `test` takes the declared params of the composed class as
+options, all of them optional: the typo is then a line of the report, with
+the other problems (exit code 1, no usage error). A required value that is
+missing is not reported in that mode: the plan names the placeholder that is
+not declared before the missing params (the order of the errors of the
+core), so it shows when the typo is fixed. There is no `--dest`: the build
+goes to a temporary directory. A problem is
+a line on stdout and the exit code is 1; a good bootstrap prints
+`<id>: ok` and exits with 0. A bootstrap that cannot be loaded is no line of
+its own: it is the usual error of `main` with exit code 1, as in `build`.
+It checks one bootstrap; the whole domain is `BootstrapContractMixin`.
+
 ## API sketch
 
 ```python
@@ -667,11 +757,14 @@ py_bootstrap.build("ingots/entity", dest, name="order", dry_run=False)
 py_bootstrap.describe("ingots/entity") -> dict
 py_bootstrap.export("ingots/entity", dest=None, force=False, dry_run=False) -> tuple[Path, ...]
 py_bootstrap.list_bootstraps() -> tuple[Listed, ...]   # id, description, reason
-py_bootstrap.testing.BaseBootstrapTestCase   # builds each bootstrap of a domain
+py_bootstrap.testing.BootstrapContractMixin   # the contract of each bootstrap of a domain
+py_bootstrap.testing.check(reference, params=None) -> tuple[str, ...]
+py_bootstrap.testing.check_bootstrap(bootstrap, params=None) -> tuple[str, ...]
+py_bootstrap.testing.built(reference, params=None)   # context manager: Path
 ```
 
-`py_bootstrap.testing` builds every bootstrap of a package into a temporary
-directory and fails on any plan error: the test of a domain is three lines.
+`py_bootstrap.testing` checks every bootstrap of a domain against the
+contract ("Testing"): the test of a domain is three lines.
 
 ## Threats
 
@@ -785,10 +878,11 @@ Each command is a slice, and each slice is a commit of its own.
 3. **`describe`** (`--output json`).
 4. **`export`**: a bootstrap copied as it is, to change it (see "Export").
 5. **Composition**: `INCLUDES`, the domain `Params` class, `pin()`, `__all__`.
-6. **Built-ins on the kit template**: `py/kit`, `py/library`,
-   `py/application`, `dev/bootstrap`; `check_matrix` of the branch
-   `new-templates` moves to the kit.
-7. **For agents**: the Python API, `py_bootstrap.testing`, the docs, a
+6. **Built-ins on the kit template**: parked by the user (2026-12-22): the
+   package stays a tool and ships no bootstraps; presets are packages of
+   their own. May come back.
+7. **For agents**: `py_bootstrap.testing` and the command `test`
+   ("Testing"), then the docs, a
    skill in `claude-kit` ("generate skeletons through `bootstrap`").
 8. **Release 1.0.0**; then `claude-kit` as a domain, and the domain
    `ingots` in `ingots-libs` (`addon`, `entity`, `operation`, ...) by the
