@@ -1,28 +1,35 @@
 # Py Bootstrap
 
-It's the simplest and lightweight tool which uses only built-in python features for working with strings and files.
-Generates ready-for-development skeletons for Python projects from bootstraps: directories of files and templates that you or a package provide.
-
-So, have an idea about new Python project? Don't hesitate, don't waste time for preparing and configuring development tools.
-Just install this tool, generate a skeleton and start implementing your dreams!
+`bootstrap` generates the skeleton of a Python project from a *bootstrap*: a
+directory of files and templates that you, or a package, provide. It uses
+nothing but the standard library, and it ships no bootstraps of its own:
+what a project should look like is your choice (or your team's), and the
+tool only makes it repeatable.
 
 ```console
-$ python3.14 -m venv .venv
-$ source .venv/bin/activate
 $ pip install ak-py-bootstrap
-$ bootstrap build --dest=demo ./my-bootstrap --name demo-app
+$ bootstrap build --dest=demo-app ./my-bootstrap --name demo-app
 ```
 
-Also, this tool is [pluginable](https://packaging.python.org/en/latest/guides/creating-and-discovering-plugins/).
-You can develop and ship your own bootstraps according to your needs and preferences.
+What it does for you:
+
+- **Checks before it writes.** An unknown placeholder, a missing or invalid
+  param, a clash of files or a path that cannot be written is reported
+  before the first file is created.
+- **Composes.** A bootstrap can include others and add its own files and
+  params to theirs.
+- **Describes and tests itself.** `describe` tells what a bootstrap asks for
+  and writes; `test` (and a mixin for your own test suite) checks it against
+  the contract of the framework.
+- **Plugs in.** A package offers a *domain* of bootstraps through an entry
+  point; a directory is a bootstrap too.
 
 ## Where to go next
 
-- {doc}`installation` and {doc}`quickstart` — get running in a few minutes.
-- {doc}`guides/index` — task recipes: generate a project, write a bootstrap,
-  ship bootstraps as a plugin.
-- {doc}`concepts/index` — how bootstraps, params and templates fit together.
-- {doc}`reference/index` — the `bootstrap` CLI and the Python API.
+- {doc}`installation` and {doc}`quickstart`: running in five minutes.
+- {doc}`guides/index`: recipes by task.
+- {doc}`concepts/index`: how bootstraps, params and templates fit together.
+- {doc}`reference/index`: the `bootstrap` CLI and the Python API.
 - {doc}`contributing`, {doc}`versioning`, {doc}`changelog`.
 
 ```{toctree}

@@ -1,16 +1,25 @@
 # Guides
 
-Task-focused recipes. Each assumes `ak-py-bootstrap` is {doc}`installed
+Recipes by task. Each assumes `ak-py-bootstrap` is {doc}`installed
 <../installation>`.
 
-- {doc}`generate-a-project` — build a skeleton from a bootstrap.
-- {doc}`write-a-bootstrap` — create a bootstrap and try it from its directory.
-- {doc}`distribute-bootstraps-as-a-plugin` — ship bootstraps inside your own package.
+- {doc}`build-a-project`: find a bootstrap, see what it asks for, build a
+  skeleton from it.
+- {doc}`write-a-bootstrap`: files, templates, params and computed values;
+  start from a copy of another bootstrap.
+- {doc}`compose-bootstraps`: build one bootstrap from others (`INCLUDES`) and
+  share params across a domain.
+- {doc}`test-a-bootstrap`: check a bootstrap, and a whole domain from your own
+  test suite.
+- {doc}`distribute-bootstraps-as-a-plugin`: ship a domain of bootstraps in a
+  package.
 
 ```{toctree}
 :hidden:
 
-generate-a-project
+build-a-project
 write-a-bootstrap
+compose-bootstraps
+test-a-bootstrap
 distribute-bootstraps-as-a-plugin
 ```
