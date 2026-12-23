@@ -1,1 +1,0 @@
-Added the `py_bootstrap.testing` API (`BootstrapContractMixin`, `check`, `check_bootstrap`, `built`) and the command `bootstrap test <bootstrap>`, which check a bootstrap against the contract of the framework.

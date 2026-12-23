@@ -1,1 +1,0 @@
-Rewrote the core for 1.0: a bootstrap is a directory with a `Params` class in its `__init__.py`, placeholders are `@NAME@`, and `bootstrap build` takes an id (`domain/name`) or a path, with `--dest`, `--force`, `--skip-existing`, `--dry-run` and `--verbosity`.
