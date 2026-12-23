@@ -2,6 +2,24 @@
 
 <!-- towncrier release notes start -->
 
+## [0.12.0] - 2026-12-23
+### Added
+- Added `bootstrap describe [--output text|json] <bootstrap>` and `py_bootstrap.describe()`, which show the params and the files of a bootstrap.
+- Added `bootstrap export [--dest DIR] [--force] [--dry-run] <bootstrap>` and `py_bootstrap.export()`, which copy a bootstrap as it is, to change it. The files of an OS (`.DS_Store`, `Thumbs.db`, ...) are no longer part of a bootstrap, and loading a bootstrap no longer leaves a `__pycache__` beside it.
+- Added `bootstrap list [--output text|json]` and `py_bootstrap.list_bootstraps()`, which show the installed bootstraps with their descriptions and, for a broken one, its reason.
+- Added composition: `INCLUDES` in the descriptor of a bootstrap (ids, or paths for a bootstrap by a path), the `Params` and `__all__` of the package of a domain, and `py_bootstrap.params.pin`, the default that pins an installed distribution to its minor release.
+- Added the `py_bootstrap.testing` API (`BootstrapContractMixin`, `check`, `check_bootstrap`, `built`) and the command `bootstrap test <bootstrap>`, which check a bootstrap against the contract of the framework.
+- The package ships one example bootstrap, `examples/hello`: a cheat sheet with a page per command, to try the tool on and to copy with `bootstrap export`.
+
+### Changed
+- Rewrote the core for 1.0: a bootstrap is a directory with a `Params` class in its `__init__.py`, placeholders are `@NAME@`, and `bootstrap build` takes an id (`domain/name`) or a path, with `--dest`, `--force`, `--skip-existing`, `--dry-run` and `--verbosity`.
+
+### Fixed
+- A `@computed` or a default function that returns something that is not a string is now an error naming the param, not a traceback.
+
+### Removed
+- Removed the `register` command, the old forms of `list` and `export`, the `py_bootstrap_templates` entry-point group with `ENABLED_TEMPLATES`, the old operations and files processors, and the built-in `application`, `package` and `bootstrap` bootstraps.
+
 ## [0.11.0] - 2026-12-19
 ### Added
 - Add the Claude Code project layer: `.claude/` settings and per-agent rules, and the flows and rules sections of `CLAUDE.md`.

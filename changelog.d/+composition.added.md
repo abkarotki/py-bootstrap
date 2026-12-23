@@ -1,1 +1,0 @@
-Added composition: `INCLUDES` in the descriptor of a bootstrap (ids, or paths for a bootstrap by a path), the `Params` and `__all__` of the package of a domain, and `py_bootstrap.params.pin`, the default that pins an installed distribution to its minor release.

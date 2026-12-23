@@ -1,1 +1,0 @@
-Removed the `list`, `export` and `register` commands, the `py_bootstrap_templates` entry-point group with `ENABLED_TEMPLATES`, the old operations and files processors, and the built-in `application`, `package` and `bootstrap` bootstraps.
