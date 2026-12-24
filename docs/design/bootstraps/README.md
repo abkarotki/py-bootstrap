@@ -467,10 +467,34 @@ broken, with the reason.
 resolve id -> load descriptor -> collect files (INCLUDES) -> check the
 placeholders against the params -> read the values (options, git config,
 defaults) -> check them -> render all files and paths -> check the paths ->
-the plan -> (dry run: print) -> check the destination -> write
+the plan -> (dry run: print) -> check the destination -> write -> print
+the next steps
 ```
 
 The first failure stops the run with its file and line.
+
+**Next steps.** A descriptor may hold `NEXT_STEPS`, a string for what is
+left to the author after the files are there (wire the unit into the
+project, run a command). It is rendered like a template (`@NAME@`, `@@`)
+with the params of the whole build, so a param that only the text uses is
+asked, and an undeclared placeholder is `UnknownPlaceholderError` naming
+`NEXT_STEPS of <id>`, before the first write. A value that is not a string
+is a `BrokenBootstrapError`. The texts of a bootstrap and of its includes
+(the includer first, then the includes in order, depth first; a diamond is
+told once) are stripped, the empty ones dropped, and kept in
+`Plan.next_steps`. After a write `build` prints them to stdout:
+
+```
+next steps:
+  Wire order into the unit.
+
+  Text of an include.
+```
+
+the texts indented by two spaces and a blank line between one and the next;
+nothing for a bootstrap with none, and nothing under `--dry-run` (the files
+are not there yet). Nothing is written into the project: the text is for
+the person or the agent that ran the build.
 
 ### List
 
@@ -556,8 +580,13 @@ files (the conflicts that `build` would find) -> one line per bootstrap
                "reason": "git config user.name is not set"}],
  "optional": [{"name": "description", "pattern": "", "cli_help": "one line",
                "default": "", "default_from": null}],
- "files": ["@PYTHON_NAME@.py"]}
+ "files": ["@PYTHON_NAME@.py"],
+ "next_steps": ["Wire @NAME@ into the unit."]}
 ```
+
+`next_steps` is the text of `NEXT_STEPS` of the bootstrap and of each
+include that has one, as written (stripped, the placeholders in it), `[]`
+for none.
 
 `default` is the string of a plain default and `null` for one derived by a
 function: its value is not shown, `default_from` says where it comes from
@@ -575,7 +604,8 @@ user.name is not set)`.
 Text form (`--output text`, the default): the id, the description as written
 but stripped at its end (an empty one gives no line), then the sections
 `required:`, `optional:` and `files:` that are not empty, each after a blank
-line. A param is `  --kebab-name  <text>`, the names padded to the longest of
+line (and `next steps:` after `files:`, the texts as `build` prints them).
+A param is `  --kebab-name  <text>`, the names padded to the longest of
 its section; the text is the `cli_help`, ` (pattern: <pattern>)` if it has one
 and one note: in `required:` with a reason ` (required: <reason>)`, in
 `optional:` ` (default: <repr>)` for a plain default (`''`, `'x'`,

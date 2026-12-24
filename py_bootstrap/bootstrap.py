@@ -54,6 +54,10 @@ class Bootstrap:
     only (`domain/name`); one by a path may name a path relative to its
     directory too. The loader fills this and rejects a cycle."""
 
+    next_steps: str = ""
+    """`NEXT_STEPS` of the descriptor, as written (with `@NAME@`
+    placeholders); empty when the descriptor has none."""
+
 
 SYSTEM_NAMES = frozenset(
     {
@@ -212,6 +216,31 @@ def collect_files(
                 )
     files.update(own)
     return dict(sorted(files.items()))
+
+
+def collect_next_steps(bootstrap: Bootstrap) -> list[tuple[str, str]]:
+    """The `NEXT_STEPS` of the bootstrap and of its includes as pairs of
+    an id and a stripped text, as written (not rendered): the bootstrap
+    first, then its includes in the order of `INCLUDES`, depth first. An
+    empty text is left out; a bootstrap reached twice (a diamond, found
+    by its directory) is told once.
+    """
+    steps: list[tuple[str, str]] = []
+    seen: set[Path] = set()
+
+    def walk(current: Bootstrap) -> None:
+        root = current.root.resolve()
+        if root in seen:
+            return
+        seen.add(root)
+        text = current.next_steps.strip()
+        if text:
+            steps.append((current.id, text))
+        for include in current.includes:
+            walk(include)
+
+    walk(bootstrap)
+    return steps
 
 
 def _walk_own_files(

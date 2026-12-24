@@ -1,0 +1,1 @@
+A descriptor may hold `NEXT_STEPS`, a text for what is left to the author after a build. It is rendered with the params (`@NAME@`), told by `build` after the files are written (not under `--dry-run`), shown as written by `describe` (`next steps:` in the text form, `next_steps` in the JSON) and carried by `Plan.next_steps`; the texts of the includes follow the bootstrap's own.

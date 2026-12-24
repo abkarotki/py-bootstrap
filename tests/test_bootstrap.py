@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import unittest
 from pathlib import PurePosixPath
@@ -7,6 +8,7 @@ from py_bootstrap.bootstrap import (
     Bootstrap,
     SourceFile,
     collect_files,
+    collect_next_steps,
     compose_params,
     is_system_name,
     is_template,
@@ -710,6 +712,60 @@ class ForeignParamsTestCase(unittest.TestCase):
 
         self.assertEqual(caught.exception.id, "x/a")
         self.assertIn("picky about the bases", str(caught.exception))
+
+
+def steps(bootstrap: Bootstrap, text: str) -> Bootstrap:
+    return dataclasses.replace(bootstrap, next_steps=text)
+
+
+class CollectNextStepsTestCase(unittest.TestCase):
+    def test_a_bootstrap_with_none_has_no_steps(self) -> None:
+        self.assertEqual(collect_next_steps(make(self, "a")), [])
+
+    def test_the_own_text_comes_with_its_id(self) -> None:
+        bootstrap = steps(make(self, "a"), "Wire it.")
+
+        self.assertEqual(collect_next_steps(bootstrap), [("x/a", "Wire it.")])
+
+    def test_the_text_is_stripped_and_an_empty_one_is_dropped(self) -> None:
+        bootstrap = steps(
+            make(self, "a", includes=(steps(make(self, "b"), " \n\n "),)),
+            "\n  Wire it.\n\n",
+        )
+
+        self.assertEqual(collect_next_steps(bootstrap), [("x/a", "Wire it.")])
+
+    def test_the_includer_comes_first_then_the_includes_in_order(self) -> None:
+        first = steps(make(self, "b"), "B")
+        second = steps(make(self, "c"), "C")
+        bootstrap = steps(make(self, "a", includes=(first, second)), "A")
+
+        self.assertEqual(
+            collect_next_steps(bootstrap),
+            [("x/a", "A"), ("x/b", "B"), ("x/c", "C")],
+        )
+
+    def test_the_includes_of_an_include_follow_it_depth_first(self) -> None:
+        deep = steps(make(self, "d"), "D")
+        first = steps(make(self, "b", includes=(deep,)), "B")
+        second = steps(make(self, "c"), "C")
+        bootstrap = steps(make(self, "a", includes=(first, second)), "A")
+
+        self.assertEqual(
+            [name for name, _ in collect_next_steps(bootstrap)],
+            ["x/a", "x/b", "x/d", "x/c"],
+        )
+
+    def test_an_include_reached_twice_is_told_once(self) -> None:
+        shared = steps(make(self, "d"), "D")
+        first = steps(make(self, "b", includes=(shared,)), "B")
+        second = steps(make(self, "c", includes=(shared,)), "C")
+        bootstrap = make(self, "a", includes=(first, second))
+
+        self.assertEqual(
+            [name for name, _ in collect_next_steps(bootstrap)],
+            ["x/b", "x/d", "x/c"],
+        )
 
 
 class CollectIncludedFilesTestCase(unittest.TestCase):

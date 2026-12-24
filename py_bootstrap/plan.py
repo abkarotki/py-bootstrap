@@ -13,6 +13,7 @@ from py_bootstrap.bootstrap import (
     Bootstrap,
     SourceFile,
     collect_files,
+    collect_next_steps,
     compose_params,
     is_template,
 )
@@ -46,6 +47,10 @@ class Described:
     """Why a param of `required` has no value on this machine, by name,
     when its default said so (`git config user.name is not set`)."""
 
+    next_steps: tuple[str, ...] = ()
+    """The texts of `NEXT_STEPS` of the bootstrap and of its includes, as
+    written (placeholders not rendered), in the order of the build."""
+
 
 def describe(bootstrap: Bootstrap) -> Described:
     """The params of a bootstrap are the options of its effective `Params`
@@ -54,7 +59,9 @@ def describe(bootstrap: Bootstrap) -> Described:
 
     A placeholder that is not declared is `UnknownPlaceholderError`.
     """
-    return _classify(compose_params(bootstrap), _read(bootstrap))[0]
+    return _classify(
+        compose_params(bootstrap), _read(bootstrap), _steps(bootstrap)
+    )[0]
 
 
 @dataclass(frozen=True)
@@ -81,7 +88,7 @@ def diagnose(bootstrap: Bootstrap) -> Diagnosis:
     declared = set(cls.declared())
     used = {
         name.lower()
-        for _, text in _texts(_read(bootstrap))
+        for _, text in _texts(_read(bootstrap), _steps(bootstrap))
         for name in scan(text)
     }
     probe = cls(silent=True)
@@ -128,6 +135,11 @@ class Plan:
     """Absolute: `dest.resolve()` of what the caller gave."""
 
     files: tuple[PlannedFile, ...]
+
+    next_steps: tuple[str, ...] = ()
+    """The texts of `NEXT_STEPS` rendered with the params of the build, in
+    the order of the build (the bootstrap, then its includes); none is
+    empty. What is left to the author: `build` prints them after a write."""
 
 
 def find_conflicts(plan: Plan) -> tuple[Path, ...]:
@@ -179,7 +191,8 @@ def make_plan(
     """
     cls = compose_params(bootstrap)
     items = _read(bootstrap)
-    described, probe = _classify(cls, items)
+    steps = _steps(bootstrap)
+    described, probe = _classify(cls, items, steps)
     asked = {param.name for param in described.required + described.optional}
     stray = sorted(set(given) - asked)
     if stray:
@@ -231,7 +244,8 @@ def make_plan(
         executable = item.file.source.stat().st_mode & 0o111
         mode = 0o755 if executable else 0o644
         files.append(PlannedFile(out, content, mode))
-    return Plan(dest, tuple(files))
+    texts = (render(text, values, where).strip() for where, text in steps)
+    return Plan(dest, tuple(files), tuple(text for text in texts if text))
 
 
 @dataclass(frozen=True)
@@ -263,23 +277,36 @@ def _read(bootstrap: Bootstrap) -> list[_Item]:
     return items
 
 
-def _texts(items: list[_Item]) -> Iterator[tuple[str, str]]:
+def _steps(bootstrap: Bootstrap) -> list[tuple[str, str]]:
+    """`(where, text)` of every `NEXT_STEPS` of the build, `where` naming
+    the bootstrap it comes from."""
+    return [
+        (f"NEXT_STEPS of {owner}", text)
+        for owner, text in collect_next_steps(bootstrap)
+    ]
+
+
+def _texts(
+    items: list[_Item], steps: list[tuple[str, str]]
+) -> Iterator[tuple[str, str]]:
     """What is scanned for placeholders: `(where, text)` of every path and
-    every template, the path as written."""
+    every template, the path as written, then every `NEXT_STEPS`."""
     for item in items:
         where = item.file.path.as_posix()
         yield where, where
         if item.text is not None:
             yield where, item.text
+    yield from steps
 
 
 def _classify(
-    cls: type[Params], items: list[_Item]
+    cls: type[Params], items: list[_Item], steps: list[tuple[str, str]]
 ) -> tuple[Described, Params]:
-    """Render every path and template with a silent `Params`: the first
-    unknown placeholder is the error, the names read are what is used."""
+    """Render every path, template and `NEXT_STEPS` with a silent
+    `Params`: the first unknown placeholder is the error, the names read
+    are what is used."""
     probe = cls(silent=True)
-    for where, text in _texts(items):
+    for where, text in _texts(items, steps):
         render(text, probe, where)
     options = cls.options()
     required = tuple(
@@ -298,7 +325,11 @@ def _classify(
         for param in required
         if param.name in probe.reasons
     }
-    return Described(required, optional, tuple(files), reasons), probe
+    texts = tuple(text for _, text in steps)
+    return (
+        Described(required, optional, tuple(files), reasons, texts),
+        probe,
+    )
 
 
 def _check_writable(plan: Plan, on_conflict: OnConflict) -> None:

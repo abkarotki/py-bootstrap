@@ -31,6 +31,25 @@ class Params(NameParams):
 `Params` is a class that derives from `py_bootstrap.params.Params`. The
 descriptor is not copied to the result (`export` copies it).
 
+## Say what is left to do
+
+`NEXT_STEPS` is an optional string for what the author does after the build,
+the things a skeleton cannot do (wire a unit into the project, run a command):
+
+```python
+NEXT_STEPS = """
+Add @PYTHON_NAME@ to the units of the project, then run:
+
+    make check
+"""
+```
+
+It is rendered like a template: `@NAME@` is a param (one that only this text
+uses is asked as well), `@@` is a literal `@`, and a placeholder that is not
+declared fails the build before anything is written. `build` prints the text
+after it has written the files, under `next steps:`; `--dry-run` prints
+nothing of it. `describe` shows it as written.
+
 ## Files and templates
 
 - A file named `*.tmpl` is rendered and written without the suffix; any other

@@ -177,6 +177,31 @@ class CheckBootstrapTestCase(TestCase):
 
         self.assertEqual(testing.check("tsttd/app"), ())
 
+    def test_an_undeclared_placeholder_of_the_next_steps_is_a_problem(
+        self,
+    ) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a"},
+            header='NEXT_STEPS = "Wire @NOBODY_DECLARES@."',
+        )
+
+        problems = testing.check_bootstrap(load(root))
+
+        self.assertTrue(
+            any("NOBODY_DECLARES" in line for line in problems), problems
+        )
+
+    def test_a_param_used_only_by_the_next_steps_is_no_problem(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a"},
+            "who = Param('me')",
+            header='NEXT_STEPS = "Wire @WHO@."',
+        )
+
+        self.assertEqual(testing.check_bootstrap(load(root)), ())
+
     def test_an_undeclared_placeholder_of_an_include_is_a_line_with_its_id(
         self,
     ) -> None:

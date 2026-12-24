@@ -91,6 +91,103 @@ class MainTestCase(unittest.TestCase):
 
         self.assertEqual(code, 0)
 
+    def steps_bootstrap(self, text: str, includes: str = "") -> Path:
+        return write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@NAME@"},
+            "name = Param()",
+            header=f"NEXT_STEPS = {text!r}\n{includes}",
+        )
+
+    def test_a_build_prints_the_next_steps_after_the_files(self) -> None:
+        root = self.steps_bootstrap("Wire @NAME@\nby hand.")
+
+        code, out, err = run(
+            ["build", "--dest", str(self.dest), str(root), "--name", "order"]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        self.assertEqual(out, "next steps:\n  Wire order\n  by hand.\n")
+        self.assertEqual((self.dest / "a.txt").read_text(), "order")
+
+    def test_the_next_steps_of_the_includes_follow_a_blank_line(self) -> None:
+        root = self.steps_bootstrap("Own.", 'INCLUDES = ["../inc"]')
+        write_files(
+            root.parent / "inc",
+            {
+                "__init__.py": (
+                    "from py_bootstrap.params import Params\n\n"
+                    'DESCRIPTION = "Inc"\nNEXT_STEPS = "Inc for @NAME@."\n\n\n'
+                    "class Params(Params): ...\n"
+                ),
+                "i.txt": "i",
+            },
+        )
+
+        code, out, _ = run(
+            ["build", "--dest", str(self.dest), str(root), "--name", "order"]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "next steps:\n  Own.\n\n  Inc for order.\n")
+
+    def test_a_dry_run_prints_no_next_steps(self) -> None:
+        root = self.steps_bootstrap("Wire @NAME@.")
+
+        code, out, _ = run(
+            [
+                "build",
+                "--dry-run",
+                "--dest",
+                str(self.dest),
+                str(root),
+                "--name",
+                "order",
+            ]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "a.txt\n")
+
+    def test_a_forced_build_prints_the_next_steps_again(self) -> None:
+        root = self.steps_bootstrap("Wire @NAME@.")
+        argv = ["build", "--dest", str(self.dest), str(root), "--name", "o"]
+        run(argv)
+
+        code, out, _ = run(["build", "--force", *argv[1:]])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "next steps:\n  Wire o.\n")
+
+    def test_a_build_with_no_next_steps_prints_nothing(self) -> None:
+        code, out, _ = run(
+            ["build", "--dest", str(self.dest), ENTITY, "--name", "order"]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "")
+
+    def test_a_bad_text_fails_before_anything_is_written(self) -> None:
+        root = self.steps_bootstrap("Wire @NOBODY@.")
+
+        code, out, err = run(
+            ["build", "--dest", str(self.dest), str(root), "--name", "order"]
+        )
+
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("NEXT_STEPS", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_describe_shows_the_next_steps_as_written(self) -> None:
+        root = self.steps_bootstrap("Wire @NAME@.")
+
+        code, out, _ = run(["describe", str(root)])
+
+        self.assertEqual(code, 0)
+        self.assertTrue(out.endswith("\nnext steps:\n  Wire @NAME@.\n"), out)
+
     def test_the_dry_run_prints_the_sorted_relative_paths_and_writes_nothing(
         self,
     ) -> None:
@@ -935,7 +1032,14 @@ class MainDescribeTestCase(unittest.TestCase):
         )
         self.assertEqual(
             list(json.loads(out)),
-            ["id", "description", "required", "optional", "files"],
+            [
+                "id",
+                "description",
+                "required",
+                "optional",
+                "files",
+                "next_steps",
+            ],
         )
 
     def test_a_bootstrap_of_a_domain_is_described_by_its_id(self) -> None:
