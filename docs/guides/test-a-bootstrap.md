@@ -20,6 +20,8 @@ The contract that is checked:
   include is diagnosed on its own, against the composed class of the
   bootstrap checked);
 - every default matches its pattern (a default function is run);
+- every pattern of `EXCLUDE` matches a file, so a typo does not put the
+  README of the bootstrap into the result;
 - a build into a temporary directory succeeds, so a `@computed` that raises or
   returns a non-string is caught here.
 

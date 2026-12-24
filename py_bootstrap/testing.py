@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
-from py_bootstrap.bootstrap import Bootstrap, compose_params
+from py_bootstrap.bootstrap import Bootstrap, compose_params, unmatched_excludes
 from py_bootstrap.discovery import (
     canonical_id,
     find_domains,
@@ -69,7 +69,9 @@ def check_bootstrap(
     2. the default of every `Param` matches its own `pattern`; a default
        function is run with `params`, and one that cannot be derived is
        left to step 3;
-    3. a `build` into an empty temporary directory with `params` succeeds
+    3. every pattern of `EXCLUDE` matches a file of its own bootstrap, the
+       same for each include;
+    4. a `build` into an empty temporary directory with `params` succeeds
        and leaves nothing behind.
 
     `params` are the values of the required params by name. It never
@@ -82,6 +84,7 @@ def check_bootstrap(
         return (_describe_error(bootstrap.id, error),)
     problems, readable = _check_diagnosis(bootstrap, composed)
     problems += _run_step(bootstrap, _check_defaults, composed, given)
+    problems += _run_step(bootstrap, _check_excludes, composed, given)
     if readable:  # else the build meets the same fault, from the root
         problems += _run_step(bootstrap, _check_build, composed, given)
     return tuple(dict.fromkeys(problems))
@@ -181,6 +184,18 @@ def _check_diagnosis(
             for name in diagnose(node).unused_own
         ]
     return problems, True
+
+
+def _check_excludes(
+    bootstrap: Bootstrap, composed: type[Params], given: Mapping[str, str]
+) -> list[str]:
+    """Step 2a: every pattern of `EXCLUDE`, of each bootstrap of the chain,
+    matches a file of it."""
+    return [
+        f"{node.id}: EXCLUDE {pattern!r} matches no file"
+        for node in _list_chain(bootstrap)
+        for pattern in unmatched_excludes(node)
+    ]
 
 
 def _check_defaults(

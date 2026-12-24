@@ -12,6 +12,7 @@ from py_bootstrap.bootstrap import (
     compose_params,
     is_system_name,
     is_template,
+    unmatched_excludes,
 )
 from py_bootstrap.errors import (
     BootstrapError,
@@ -716,6 +717,112 @@ class ForeignParamsTestCase(unittest.TestCase):
 
 def steps(bootstrap: Bootstrap, text: str) -> Bootstrap:
     return dataclasses.replace(bootstrap, next_steps=text)
+
+
+def excluding(bootstrap: Bootstrap, *patterns: str) -> Bootstrap:
+    return dataclasses.replace(bootstrap, exclude=patterns)
+
+
+FILES = {
+    "README.md": "r",
+    "a.txt": "a",
+    "docs/guide.md": "g",
+    "docs/deep/more.md": "m",
+    "notes.md.tmpl": "n",
+}
+
+
+def left(bootstrap: Bootstrap) -> list[str]:
+    return [path.as_posix() for path in collect_files(bootstrap)]
+
+
+class ExcludeTestCase(unittest.TestCase):
+    def test_a_bootstrap_with_none_leaves_every_file(self) -> None:
+        self.assertEqual(len(left(make(self, "a", FILES))), 5)
+
+    def test_an_exact_path_leaves_that_file_out(self) -> None:
+        bootstrap = excluding(make(self, "a", FILES), "README.md")
+
+        self.assertEqual(
+            left(bootstrap),
+            ["a.txt", "docs/deep/more.md", "docs/guide.md", "notes.md.tmpl"],
+        )
+
+    def test_a_glob_is_anchored_at_the_root(self) -> None:
+        bootstrap = excluding(make(self, "a", FILES), "*.md")
+
+        self.assertEqual(
+            left(bootstrap),
+            ["a.txt", "docs/deep/more.md", "docs/guide.md", "notes.md.tmpl"],
+        )
+
+    def test_a_recursive_glob_reaches_every_depth(self) -> None:
+        bootstrap = excluding(make(self, "a", FILES), "**/*.md")
+
+        self.assertEqual(left(bootstrap), ["a.txt", "notes.md.tmpl"])
+
+    def test_a_directory_leaves_everything_under_it_out(self) -> None:
+        for pattern in ("docs", "docs/**"):
+            with self.subTest(pattern=pattern):
+                bootstrap = excluding(make(self, "a", FILES), pattern)
+
+                self.assertEqual(
+                    left(bootstrap), ["README.md", "a.txt", "notes.md.tmpl"]
+                )
+
+    def test_the_path_is_as_the_bootstrap_holds_it(self) -> None:
+        bootstrap = excluding(make(self, "a", FILES), "notes.md")
+
+        self.assertEqual(len(left(bootstrap)), 5)
+        bootstrap = excluding(make(self, "a", FILES), "notes.md.tmpl")
+        self.assertNotIn("notes.md.tmpl", left(bootstrap))
+
+    def test_several_patterns_all_apply(self) -> None:
+        bootstrap = excluding(make(self, "a", FILES), "README.md", "docs")
+
+        self.assertEqual(left(bootstrap), ["a.txt", "notes.md.tmpl"])
+
+    def test_the_descriptor_walk_keeps_every_file(self) -> None:
+        bootstrap = excluding(make(self, "a", FILES), "README.md", "docs")
+
+        files = collect_files(bootstrap, with_descriptor=True)
+
+        self.assertEqual(len(files), 6)
+        self.assertIn(PurePosixPath("README.md"), files)
+
+    def test_an_include_leaves_out_by_its_own_list(self) -> None:
+        included = excluding(
+            make(self, "b", {"b.txt": "b", "x.md": "x"}), "x.md"
+        )
+        bootstrap = make(self, "a", {"a.txt": "a"}, includes=(included,))
+
+        self.assertEqual(left(bootstrap), ["a.txt", "b.txt"])
+
+    def test_the_list_of_the_includer_does_not_reach_an_include(self) -> None:
+        included = make(self, "b", {"b.txt": "b", "x.md": "x"})
+        bootstrap = excluding(
+            make(self, "a", {"a.txt": "a", "y.md": "y"}, includes=(included,)),
+            "*.md",
+        )
+
+        self.assertEqual(left(bootstrap), ["a.txt", "b.txt", "x.md"])
+
+    def test_a_list_that_matches_no_file_is_found_by_unmatched(self) -> None:
+        bootstrap = excluding(
+            make(self, "a", FILES), "README.md", "nope.md", "gone/**"
+        )
+
+        self.assertEqual(unmatched_excludes(bootstrap), ("nope.md", "gone/**"))
+
+    def test_a_pattern_of_a_file_already_left_out_is_matched(self) -> None:
+        bootstrap = excluding(make(self, "a", FILES), "README.md", "docs")
+
+        self.assertEqual(unmatched_excludes(bootstrap), ())
+
+    def test_the_descriptor_is_no_match_of_a_pattern(self) -> None:
+        bootstrap = excluding(make(self, "a", FILES), "__init__.py")
+
+        self.assertEqual(unmatched_excludes(bootstrap), ("__init__.py",))
 
 
 class CollectNextStepsTestCase(unittest.TestCase):

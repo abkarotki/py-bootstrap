@@ -27,7 +27,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import ModuleType
 
 from py_bootstrap.bootstrap import Bootstrap, collect_files, compose_params
@@ -624,6 +624,24 @@ def _open(place: _Place) -> tuple[Bootstrap, list[str]]:
             f"NEXT_STEPS must be a str, not {type(next_steps).__name__} "
             f"in {where}",
         )
+    exclude = getattr(descriptor, "EXCLUDE", ())
+    if not isinstance(exclude, (list, tuple)) or not all(
+        isinstance(pattern, str) for pattern in exclude
+    ):
+        raise _make_broken(
+            place.id, f"EXCLUDE must be a list or tuple of str in {where}"
+        )
+    for pattern in exclude:
+        if (
+            not pattern
+            or pattern.startswith(("/", "~"))
+            or ".." in PurePosixPath(pattern).parts
+        ):
+            raise _make_broken(
+                place.id,
+                f"EXCLUDE pattern {pattern!r} must be a relative path or "
+                f"glob in {where}",
+            )
     params = getattr(descriptor, "Params", None)
     if not (isinstance(params, type) and issubclass(params, Params)):
         raise _make_broken(place.id, f"no Params class in {where}")
@@ -646,5 +664,6 @@ def _open(place: _Place) -> tuple[Bootstrap, list[str]]:
         params=params,
         domain_params=place.domain.params if place.domain else None,
         next_steps=next_steps,
+        exclude=tuple(exclude),
     )
     return bootstrap, list(refs)

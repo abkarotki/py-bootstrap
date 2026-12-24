@@ -292,6 +292,50 @@ def with_steps(
     )
 
 
+class ExcludeTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dest = make_tmp(self) / "out"
+
+    def bootstrap(self) -> Bootstrap:
+        return dataclasses.replace(
+            make_bootstrap(
+                self,
+                {
+                    "a.txt.tmpl": "@NAME@",
+                    "README.md.tmpl": "@UNDECLARED@ and @OTHER@",
+                    "docs/@TITLE@.md": "x",
+                },
+            ),
+            exclude=("README.md.tmpl", "docs"),
+        )
+
+    def test_an_excluded_file_is_not_planned(self) -> None:
+        plan = make_plan(self.bootstrap(), self.dest, {"name": "n"})
+
+        self.assertEqual([file.dest.name for file in plan.files], ["a.txt"])
+
+    def test_an_excluded_file_is_not_described(self) -> None:
+        described = describe(self.bootstrap())
+
+        self.assertEqual(described.files, ("a.txt",))
+        self.assertEqual(names(described.required), ["name"])
+        self.assertEqual(described.optional, ())
+
+    def test_a_placeholder_of_an_excluded_file_is_no_mistake(self) -> None:
+        diagnosis = diagnose(self.bootstrap())
+
+        self.assertEqual(diagnosis.unknown, ())
+
+    def test_a_build_writes_nothing_of_it(self) -> None:
+        bootstrap = self.bootstrap()
+
+        apply_plan(make_plan(bootstrap, self.dest, {"name": "n"}))
+
+        self.assertEqual(
+            sorted(path.name for path in self.dest.rglob("*")), ["a.txt"]
+        )
+
+
 class NextStepsTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self.dest = make_tmp(self) / "out"

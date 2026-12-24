@@ -58,6 +58,10 @@ class Bootstrap:
     """`NEXT_STEPS` of the descriptor, as written (with `@NAME@`
     placeholders); empty when the descriptor has none."""
 
+    exclude: tuple[str, ...] = ()
+    """`EXCLUDE` of the descriptor: the paths and globs of the files of
+    this bootstrap that a build does not take (see `collect_files`)."""
+
 
 SYSTEM_NAMES = frozenset(
     {
@@ -195,12 +199,26 @@ def collect_files(
     one path and no file of its own there: `IncludeError` naming the owners
     of the two files and the path (`args[1]`), unless both are the same
     `source` (a diamond). `owner` of a file is the id of the bootstrap it
-    comes from. `with_descriptor` walks the bootstrap alone, never its
-    includes (`export` copies the bootstrap as it is).
+    comes from.
+
+    A file that `bootstrap.exclude` names is left out: a pattern is an
+    exact path or a glob (`*` is a part of a name, `**` any number of
+    directories), anchored at the root of the bootstrap and matched against
+    the path as the bootstrap holds it (`README.md.tmpl`, `dot-x`), and it
+    takes a directory with everything under it (`docs` and `docs/**` are
+    the same). Only the files of the bootstrap itself: an include has its
+    own list. `with_descriptor` walks the bootstrap alone, never its
+    includes, and leaves nothing out (`export` copies the bootstrap as it
+    is).
     """
     own = _walk_own_files(bootstrap, with_descriptor)
     if with_descriptor:
         return own
+    own = {
+        path: file
+        for path, file in own.items()
+        if not _is_excluded(path, bootstrap.exclude)
+    }
     files: dict[PurePosixPath, SourceFile] = {}
     for include in bootstrap.includes:
         for path, file in collect_files(include).items():
@@ -216,6 +234,26 @@ def collect_files(
                 )
     files.update(own)
     return dict(sorted(files.items()))
+
+
+def unmatched_excludes(bootstrap: Bootstrap) -> tuple[str, ...]:
+    """The patterns of `bootstrap.exclude` that match no file of the
+    bootstrap itself (a typo, a file that is gone), in their order. The
+    descriptor is not a file of the bootstrap here."""
+    paths = list(_walk_own_files(bootstrap, False))
+    return tuple(
+        pattern
+        for pattern in bootstrap.exclude
+        if not any(_is_excluded(path, (pattern,)) for path in paths)
+    )
+
+
+def _is_excluded(path: PurePosixPath, patterns: tuple[str, ...]) -> bool:
+    """`path`, or a directory above it, matches a pattern."""
+    names = [path, *(p for p in path.parents if p != PurePosixPath("."))]
+    return any(
+        name.full_match(pattern) for name in names for pattern in patterns
+    )
 
 
 def collect_next_steps(bootstrap: Bootstrap) -> list[tuple[str, str]]:
