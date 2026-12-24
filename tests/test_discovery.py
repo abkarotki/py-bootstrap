@@ -1189,6 +1189,64 @@ def includer(include: str) -> str:
     )
 
 
+class ExcludeTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        forbid_entry_points(self)
+
+    def test_the_list_is_read_from_the_descriptor(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a"},
+            header='EXCLUDE = ["README.md", "docs"]',
+        )
+
+        self.assertEqual(load(root).exclude, ("README.md", "docs"))
+
+    def test_a_tuple_is_as_good_as_a_list(self) -> None:
+        root = write_bootstrap(
+            self, {"a.txt": "a"}, header='EXCLUDE = ("README.md",)'
+        )
+
+        self.assertEqual(load(root).exclude, ("README.md",))
+
+    def test_a_descriptor_with_none_excludes_nothing(self) -> None:
+        root = write_bootstrap(self, {"a.txt": "a"})
+
+        self.assertEqual(load(root).exclude, ())
+
+    def test_a_value_that_is_no_list_of_str_is_a_broken_bootstrap(
+        self,
+    ) -> None:
+        for value in ('"README.md"', "[1]", '["a", None]', "{'a'}", "42"):
+            with self.subTest(value=value):
+                root = write_bootstrap(
+                    self, {"a.txt": "a"}, header=f"EXCLUDE = {value}"
+                )
+
+                with self.assertRaises(errors.BrokenBootstrapError) as caught:
+                    load(root)
+
+                self.assertIn(
+                    "EXCLUDE must be a list or tuple of str",
+                    str(caught.exception),
+                )
+
+    def test_a_pattern_that_is_no_relative_path_is_broken(self) -> None:
+        for pattern in ("", "/etc/x", "../x", "a/../b", "~/x"):
+            with self.subTest(pattern=pattern):
+                root = write_bootstrap(
+                    self, {"a.txt": "a"}, header=f"EXCLUDE = [{pattern!r}]"
+                )
+
+                with self.assertRaises(errors.BrokenBootstrapError) as caught:
+                    load(root)
+
+                self.assertIn(
+                    f"EXCLUDE pattern {pattern!r} must be a relative path",
+                    str(caught.exception),
+                )
+
+
 class NextStepsTestCase(unittest.TestCase):
     def setUp(self) -> None:
         forbid_entry_points(self)

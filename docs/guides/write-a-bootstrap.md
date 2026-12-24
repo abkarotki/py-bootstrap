@@ -31,6 +31,23 @@ class Params(NameParams):
 `Params` is a class that derives from `py_bootstrap.params.Params`. The
 descriptor is not copied to the result (`export` copies it).
 
+## Keep a file out of the result
+
+A bootstrap often has a file that is about the bootstrap itself, its
+`README.md` for one. `EXCLUDE` names the files that a build does not take:
+
+```python
+EXCLUDE = ["README.md", "docs"]
+```
+
+A pattern is a path or a glob (`*.md` at the root, `**/*.md` at any depth),
+counted from the root of the bootstrap and written as the file is there
+(`README.md.tmpl`, not `README.md`). A directory takes all under it. A file
+left out is not rendered, not described and not written; `export` still
+copies it, so the copy is the same bootstrap. It holds for the files of this
+bootstrap only: an include has its own list. `bootstrap test` reports a
+pattern that matches nothing.
+
 ## Say what is left to do
 
 `NEXT_STEPS` is an optional string for what the author does after the build,

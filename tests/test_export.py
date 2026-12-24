@@ -61,6 +61,24 @@ class ExportCopyTestCase(unittest.TestCase):
             },
         )
 
+    def test_the_files_the_build_leaves_out_are_copied(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a", "README.md": "about\n", "docs/g.md": "g"},
+            header='EXCLUDE = ["README.md", "docs"]',
+        )
+
+        export(root, self.dest)
+
+        self.assertEqual(
+            sorted(tree(self.dest)),
+            ["README.md", "__init__.py", "a.txt", "docs/g.md"],
+        )
+        self.assertIn(
+            'EXCLUDE = ["README.md", "docs"]',
+            (self.dest / "__init__.py").read_text(),
+        )
+
     def test_the_result_is_absolute_paths_sorted_by_their_text(self) -> None:
         root = write_bootstrap(
             self, {"b.txt": "b", "a/c.txt": "c", "a.txt": "a"}

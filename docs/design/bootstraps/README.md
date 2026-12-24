@@ -473,6 +473,23 @@ the next steps
 
 The first failure stops the run with its file and line.
 
+**Exclude.** A descriptor may hold `EXCLUDE`, a list or tuple of `str`: the
+files of the bootstrap that belong to the bootstrap and not to the result,
+its own `README.md` above all. A pattern is an exact path or a glob (`*` is
+a part of a name, `**` any number of directories, as `PurePath.full_match`),
+anchored at the root of the bootstrap and matched against the path as the
+bootstrap holds it (`README.md.tmpl`, `dot-x`, `@NAME@.py`, not the rendered
+one); a pattern also takes a directory with all under it, so `docs` and
+`docs/**` are the same. A file left out is not rendered, not scanned for
+placeholders (a param it alone uses is not asked, a typo in it is no
+error), not in `describe`'s `files` and not written. Only the files of the
+bootstrap itself: an include has its own `EXCLUDE`, and one of the includer
+does not reach it. `export` still copies everything, the descriptor with its
+`EXCLUDE` too, so the copy is the same bootstrap. A value that is no list
+or tuple of `str`, an empty pattern, an absolute one (`/`, `~`) or one with
+a `..` is a `BrokenBootstrapError`. A pattern that matches no file is no
+error of `build`; `testing` reports it (step 3).
+
 **Next steps.** A descriptor may hold `NEXT_STEPS`, a string for what is
 left to the author after the files are there (wire the unit into the
 project, run a command). It is rendered like a template (`@NAME@`, `@@`)
@@ -722,9 +739,11 @@ class TestIngots(BootstrapContractMixin, unittest.TestCase):
   3. the default of every `Param` matches its own `pattern` (what `describe`
      shows as it is and `build` refuses); a default function is run with
      the values of `params`; one that cannot be derived because a value is
-     missing is left to step 4, which reports it, and one that raises
+     missing is left to step 5, which reports it, and one that raises
      anything else is a problem;
-  4. a `build` into an empty temporary directory succeeds with `params`, and
+  4. every pattern of `EXCLUDE` matches a file of its own bootstrap, the
+     same for each include (a typo would leave the file in the result);
+  5. a `build` into an empty temporary directory succeeds with `params`, and
      nothing is left behind.
 
   Every line begins with the id of the bootstrap it is about (an include

@@ -35,6 +35,18 @@ class BuildTestCase(unittest.TestCase):
 
         self.assertEqual(plan.next_steps, ("Wire order.",))
 
+    def test_a_file_that_the_bootstrap_excludes_is_not_copied(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a", "README.md": "about the bootstrap\n"},
+            header='EXCLUDE = ["README.md"]',
+        )
+
+        plan = build(root, self.dest)
+
+        self.assertEqual([file.dest.name for file in plan.files], ["a.txt"])
+        self.assertFalse((self.dest / "README.md").exists())
+
     def test_a_dry_run_carries_the_next_steps_too(self) -> None:
         root = write_bootstrap(
             self,

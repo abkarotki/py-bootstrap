@@ -202,6 +202,37 @@ class CheckBootstrapTestCase(TestCase):
 
         self.assertEqual(testing.check_bootstrap(load(root)), ())
 
+    def test_a_pattern_of_exclude_that_matches_no_file_is_a_problem(
+        self,
+    ) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a", "README.md": "r"},
+            header='EXCLUDE = ["README.md", "READM.md"]',
+        )
+
+        problems = testing.check_bootstrap(load(root))
+
+        self.assertEqual(
+            problems, ("bootstrap: EXCLUDE 'READM.md' matches no file",)
+        )
+
+    def test_exclude_of_an_include_is_checked_with_its_id(self) -> None:
+        root = self.tree(
+            {
+                "app/__init__.py": includes_source(["../common"]),
+                "app/own.txt": "own",
+                "common/__init__.py": source().replace(
+                    "DESCRIPTION", "EXCLUDE = ['nope']\nDESCRIPTION", 1
+                ),
+                "common/shared.txt": "s",
+            }
+        )
+
+        problems = testing.check_bootstrap(load(root / "app"))
+
+        self.assertEqual(problems, ("common: EXCLUDE 'nope' matches no file",))
+
     def test_an_undeclared_placeholder_of_an_include_is_a_line_with_its_id(
         self,
     ) -> None:
