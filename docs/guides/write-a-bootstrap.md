@@ -58,7 +58,10 @@ An attribute of `Params` is a value that a placeholder can read:
   required. A default is a string, or a function of the params that returns
   one (`git_config("user.email")`, `pin("my-lib")`, or your own); a function
   that raises `MissingValueError` makes the param required (no `git config`
-  set, the distribution is not installed). The `pattern` is a regular
+  set, the distribution is not installed) and its message is shown as the
+  reason by `describe` and `--help`. `describe` and `--help` also say where a
+  derived default comes from: `git config user.email` and `the installed
+  version of my-lib` for those two, `derived` for your own function. The `pattern` is a regular
   expression that the **whole** value must match; `--help` and `describe` show
   it and the CLI refuses a value that does not match. `cli_help` is the line
   shown by `--help`.

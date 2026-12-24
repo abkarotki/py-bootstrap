@@ -26,7 +26,7 @@ $ bootstrap describe --output json examples/hello
   "id": "examples/hello",
   "description": "A cheat sheet of the bootstrap commands, a page per command",
   "required": [
-    {"name": "name", "pattern": "[a-z][a-z0-9]*([-_][a-z0-9]+)*", "cli_help": "kebab or snake case"}
+    {"name": "name", "pattern": "[a-z][a-z0-9]*([-_][a-z0-9]+)*", "cli_help": "kebab or snake case", "reason": null}
   ],
   "optional": [],
   "files": ["README.md", "commands/build.md", "..."]
@@ -34,8 +34,11 @@ $ bootstrap describe --output json examples/hello
 ```
 
 `required` must all be given; each has a `pattern` that the whole value must
-match. `optional` carry a `default` (`null` when it is derived from other
-params). `files` are the paths as the bootstrap holds them, with the
+match; `reason` says why a param is required here when its default could not
+be derived (`"git config user.name is not set"`), else it is `null`.
+`optional` carry a `default` (`null` when it is derived by a function) and
+`default_from`, where a derived default comes from (`"git config
+user.name"`, or `"derived"`; `null` for a plain default). `files` are the paths as the bootstrap holds them, with the
 placeholders in them (`@PYTHON_NAME@/mod.py`); the rendered paths come from
 the next step.
 

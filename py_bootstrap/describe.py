@@ -31,24 +31,37 @@ def describe_bootstrap(bootstrap: Bootstrap) -> dict[str, Any]:
     Keys, in this order::
 
         "id", "description"            the id and the whole description
-        "required": [{"name", "pattern", "cli_help"}]
-        "optional": [{"name", "pattern", "cli_help", "default"}]
+        "required": [{"name", "pattern", "cli_help", "reason"}]
+        "optional": [
+            {"name", "pattern", "cli_help", "default", "default_from"}
+        ]
         "files": [str]                 sorted, placeholders as written
 
     The lists are those of `plan.describe`, in its order. `default` is the
     string of a default that is a plain string, and `None` (`null`) for one
-    that is derived by a function: its `cli_help` says how, and the value
-    is not shown. The classification into `required` and `optional` runs
-    the functions, as `plan.describe` and `build --help` do, so it is true
-    for this machine: `author` is required where there is no git config.
+    that is derived by a function: its value is not shown, `default_from`
+    says where it comes from (`"git config user.name"`, or `"derived"` for
+    a function that does not say), and is `None` for a plain default. The
+    classification into `required` and `optional` runs the functions, as
+    `plan.describe` and `build --help` do, so it is true for this machine:
+    `author` is required where there is no git config, and its `reason` is
+    then `"git config user.name is not set"` (`None` for a param that has
+    no default at all).
     """
     described = describe_plan(bootstrap)
     return {
         "id": bootstrap.id,
         "description": bootstrap.description,
-        "required": [_entry(param) for param in described.required],
+        "required": [
+            {**_entry(param), "reason": described.reasons.get(param.name)}
+            for param in described.required
+        ],
         "optional": [
-            {**_entry(param), "default": _default(param)}
+            {
+                **_entry(param),
+                "default": _default(param),
+                "default_from": param.default_from,
+            }
             for param in described.optional
         ],
         "files": list(described.files),

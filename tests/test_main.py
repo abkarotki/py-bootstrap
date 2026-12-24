@@ -962,11 +962,12 @@ class MainDescribeTestCase(unittest.TestCase):
         self.assertEqual(code, 0)
         data = json.loads(out)
         self.assertEqual(
-            list(data["required"][0]), ["name", "pattern", "cli_help"]
+            list(data["required"][0]),
+            ["name", "pattern", "cli_help", "reason"],
         )
         self.assertEqual(
             list(data["optional"][0]),
-            ["name", "pattern", "cli_help", "default"],
+            ["name", "pattern", "cli_help", "default", "default_from"],
         )
 
     def test_the_output_option_may_follow_the_reference_or_not(self) -> None:

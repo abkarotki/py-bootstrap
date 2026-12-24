@@ -6,7 +6,7 @@ from __future__ import annotations
 import enum
 import os
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from py_bootstrap.bootstrap import (
@@ -41,6 +41,10 @@ class Described:
     files: tuple[str, ...]
     """The paths of the files, sorted: placeholders as written
     (`@PYTHON_NAME@.py`), the `.tmpl` and `dot-` already resolved."""
+
+    reasons: Mapping[str, str] = field(default_factory=dict)
+    """Why a param of `required` has no value on this machine, by name,
+    when its default said so (`git config user.name is not set`)."""
 
 
 def describe(bootstrap: Bootstrap) -> Described:
@@ -184,8 +188,16 @@ def make_plan(
         )
     absent = [p.name for p in described.required if p.name not in given]
     if absent:
+        shown = [
+            (
+                f"{name} ({described.reasons[name]})"
+                if name in described.reasons
+                else name
+            )
+            for name in absent
+        ]
         raise MissingParamsError(
-            "required and not given: " + ", ".join(absent), absent
+            "required and not given: " + ", ".join(shown), absent
         )
     values = cls(given)
     get_logger().debug("params given: %s", sorted(given))
@@ -281,7 +293,12 @@ def _classify(
         if name in options and name not in probe.missing
     )
     files = sorted("/".join(resolve_parts(i.file.path)) for i in items)
-    return Described(required, optional, tuple(files)), probe
+    reasons = {
+        param.name: probe.reasons[param.name]
+        for param in required
+        if param.name in probe.reasons
+    }
+    return Described(required, optional, tuple(files), reasons), probe
 
 
 def _check_writable(plan: Plan, on_conflict: OnConflict) -> None:

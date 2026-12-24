@@ -77,6 +77,26 @@ class DescribeTestCase(unittest.TestCase):
         self.assertEqual(names(described.required), ["name"])
         self.assertEqual(described.optional, ())
 
+    def test_a_param_that_cannot_be_derived_has_its_reason(self) -> None:
+        isolate_git(self, None)
+
+        class P(NameParams, TstAuthor): ...
+
+        bootstrap = make_bootstrap(
+            self, {"a.txt.tmpl": "@AUTHOR@ @NAME@"}, params=P
+        )
+
+        described = describe(bootstrap)
+
+        self.assertEqual(
+            described.reasons, {"author": "git config user.name is not set"}
+        )
+
+    def test_a_param_with_no_default_has_no_reason(self) -> None:
+        bootstrap = make_bootstrap(self, {"a.txt.tmpl": "@NAME@"})
+
+        self.assertEqual(describe(bootstrap).reasons, {})
+
     def test_the_params_are_the_params_of_the_class(self) -> None:
         bootstrap = make_bootstrap(self, {"a.txt.tmpl": "@NAME@"})
 
@@ -619,6 +639,27 @@ class MakePlanTestCase(unittest.TestCase):
             make_plan(bootstrap, self.dest, {"name": "x"})
 
         self.assertEqual(caught.exception.names, ["author"])
+        self.assertEqual(
+            str(caught.exception.args[0]),
+            "required and not given: author (git config user.name is not set)",
+        )
+
+    def test_a_required_param_with_no_reason_is_a_bare_name(self) -> None:
+        class P(Params):
+            first = Param()
+            second = Param()
+
+        bootstrap = make_bootstrap(
+            self, {"a.txt.tmpl": "@FIRST@ @SECOND@"}, params=P
+        )
+
+        with self.assertRaises(errors.MissingParamsError) as caught:
+            make_plan(bootstrap, self.dest, {})
+
+        self.assertEqual(
+            str(caught.exception.args[0]),
+            "required and not given: first, second",
+        )
 
     def test_a_default_that_cannot_be_derived_is_given_instead(self) -> None:
         isolate_git(self, None)

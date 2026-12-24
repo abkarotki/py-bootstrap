@@ -243,7 +243,35 @@ class FormatDescriptionTextTestCase(unittest.TestCase):
                     text, f"a/b\nThing\n\noptional:\n  --a  h {expected}"
                 )
 
-    def test_a_derived_default_shows_no_default(self) -> None:
+    def test_a_derived_default_shows_where_it_comes_from(self) -> None:
+        text = format_description(
+            data(
+                optional=[
+                    {
+                        "name": "y",
+                        "pattern": "p+",
+                        "cli_help": "how",
+                        "default": None,
+                        "default_from": "git config user.name",
+                    },
+                    {
+                        "name": "z",
+                        "pattern": "",
+                        "cli_help": "",
+                        "default": None,
+                        "default_from": "derived",
+                    },
+                ]
+            ),
+            "text",
+        )
+
+        self.assertIn(
+            "  --y  how (pattern: p+) (default: git config user.name)", text
+        )
+        self.assertIn("  --z  (default: derived)", text)
+
+    def test_a_derived_default_with_no_source_shows_no_default(self) -> None:
         text = format_description(
             data(
                 optional=[
@@ -260,6 +288,55 @@ class FormatDescriptionTextTestCase(unittest.TestCase):
 
         self.assertIn("  --y  how (pattern: p+)", text)
         self.assertNotIn("default", text)
+
+    def test_a_reason_is_shown_after_the_help_of_a_required_param(
+        self,
+    ) -> None:
+        text = format_description(
+            data(
+                required=[
+                    {
+                        "name": "author",
+                        "pattern": "",
+                        "cli_help": "who writes",
+                        "reason": "git config user.name is not set",
+                    },
+                    {
+                        "name": "name",
+                        "pattern": "",
+                        "cli_help": "",
+                        "reason": None,
+                    },
+                ]
+            ),
+            "text",
+        )
+
+        self.assertIn(
+            "  --author  who writes (required: git config user.name is not"
+            " set)",
+            text,
+        )
+        self.assertIn("  --name\n", text + "\n")
+        self.assertNotIn("--name  ", text)
+
+    def test_a_plain_default_keeps_its_repr_and_has_no_source(self) -> None:
+        text = format_description(
+            data(
+                optional=[
+                    {
+                        "name": "x",
+                        "pattern": "",
+                        "cli_help": "plain",
+                        "default": "d",
+                        "default_from": None,
+                    }
+                ]
+            ),
+            "text",
+        )
+
+        self.assertIn("  --x  plain (default: 'd')", text)
 
 
 class FormatDescriptionJsonTestCase(unittest.TestCase):

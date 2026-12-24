@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from py_bootstrap.cli.common import (
     read_params,
     regexp_validator,
 )
+from py_bootstrap.params import Param
 from py_bootstrap.plan import OnConflict, apply_plan, describe, make_plan
 
 DESCRIPTION = "Build a bootstrap into a directory."
@@ -68,7 +70,9 @@ def prepare_cli_parser(
     group = build_parser.add_argument_group("params of the bootstrap")
     shown = []
     for param in described.required + described.optional:
-        text = get_param_help(param.cli_help, param.pattern)
+        text = get_param_help(
+            param.cli_help, param.pattern, _note(param, described.reasons)
+        )
         group.add_argument(
             get_option_name(param.name),
             dest=param.name,
@@ -86,6 +90,16 @@ def prepare_cli_parser(
             *shown,
         ]
     ).replace("%", "%%")
+
+
+def _note(param: Param, reasons: Mapping[str, str]) -> str:
+    """What `--help` says of a derived default: where it comes from, or why
+    the param is required here. A plain default shows nothing."""
+    if param.name in reasons:
+        return f"(required: {reasons[param.name]})"
+    if param.default_from:
+        return f"(default: {param.default_from})"
+    return ""
 
 
 def run(namespace: argparse.Namespace, bootstrap: Bootstrap | None) -> int:
