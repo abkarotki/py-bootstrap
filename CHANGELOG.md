@@ -2,6 +2,19 @@
 
 <!-- towncrier release notes start -->
 
+## [0.13.0] - 2026-12-24
+### Added
+- A descriptor may hold `EXCLUDE`, a list of paths and globs of its files that a build does not take (the README of the bootstrap itself, for one). A file left out is not rendered, not described and not written; `export` still copies it, and `bootstrap test` reports a pattern that matches no file.
+- A descriptor may hold `NEXT_STEPS`, a text for what is left to the author after a build. It is rendered with the params (`@NAME@`), told by `build` after the files are written (not under `--dry-run`), shown as written by `describe` (`next steps:` in the text form, `next_steps` in the JSON) and carried by `Plan.next_steps`; the texts of the includes follow the bootstrap's own.
+- `describe` and `build --help` now say where a derived default comes from (`(default: git config user.name)`, or `derived` for a function) and why a param is required on this machine (`(required: git config user.name is not set)`). The JSON of `describe` gains `default_from` in `optional` and `reason` in `required`, and the error of a build that lacks such a param names the reason.
+
+### Changed
+- The id of a bootstrap shows the underscores of its package name as hyphens (`ingots/op-policy` for `op_policy`) in `list`, `describe` and every message; both spellings are read, in a target, in `INCLUDES`, in `__all__` of a domain and in `PARAMS` of `BootstrapContractMixin`. `export` names the default directory after the directory of the bootstrap.
+
+### Fixed
+- Ship `py.typed`, so that a strict mypy of a consumer accepts a subclass of `Params` and `BootstrapContractMixin`.
+- `bootstrap list` shows a directory of a domain whose name is not a valid id (`python-library`) as broken, with the rule of the name, instead of leaving it out.
+
 ## [0.12.0] - 2026-12-23
 ### Added
 - Added `bootstrap describe [--output text|json] <bootstrap>` and `py_bootstrap.describe()`, which show the params and the files of a bootstrap.

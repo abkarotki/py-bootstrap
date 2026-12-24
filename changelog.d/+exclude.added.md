@@ -1,1 +1,0 @@
-A descriptor may hold `EXCLUDE`, a list of paths and globs of its files that a build does not take (the README of the bootstrap itself, for one). A file left out is not rendered, not described and not written; `export` still copies it, and `bootstrap test` reports a pattern that matches no file.
