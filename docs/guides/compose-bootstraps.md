@@ -54,12 +54,15 @@ files:
 
 ## Params of a domain
 
-The package of a domain (`<package_root>/py_bootstrap/__init__.py`) may hold a
-`Params` class that is mixed into every bootstrap of the domain, so that
-what all of them share (the Python version, the author) is written once:
+The module that the entry point of the domain names may hold a `Params` class
+that is mixed into every bootstrap of the domain, so that what all of them
+share (the Python version, the author) is written once. With
+`mydomain = "my_package.bootstraps"` in `pyproject.toml` it is the module
+`my_package.bootstraps`: a `Params` class and an `__all__` in its
+`__init__.py` (the package, when the module is one) or in the module file:
 
 ```python
-# <package_root>/py_bootstrap/__init__.py
+# my_package/bootstraps/__init__.py
 from py_bootstrap import params
 
 

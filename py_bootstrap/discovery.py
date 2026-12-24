@@ -17,6 +17,7 @@ breaks that bootstrap alone; a `KeyboardInterrupt` is not caught.
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import importlib
 import importlib.metadata
@@ -102,6 +103,9 @@ def list_bootstraps() -> tuple[Listed, ...]:
     A candidate is a subdirectory of the domain package with
     an `__init__.py` whose name matches `^[a-z]\\w*$`; one that is no
     bootstrap (`UnknownBootstrapError`: no `DESCRIPTION`) is left out, one
+    whose name is not valid (`python-library`, `Upper`) but whose
+    `__init__.py` declares a `DESCRIPTION` is listed as broken, with the
+    rule of the name (the source is parsed, not imported); one
     that fails to load (`BrokenBootstrapError`, also a raise on import) is
     listed with its reason, a failing include (`IncludeError`) too, and so
     is a bootstrap whose params cannot be combined or whose files clash
@@ -159,6 +163,33 @@ class _Place:
     domain: _Domain | None
 
 
+def _is_misnamed_bootstrap(directory: Path) -> bool:
+    """A directory that declares a `DESCRIPTION` in its `__init__.py` but
+    whose name cannot be an id (`python-library`). The source is parsed,
+    never imported: a name with a hyphen cannot be imported at all. A
+    private name, a file that does not parse and a directory without
+    `DESCRIPTION` are no bootstrap."""
+    name = directory.name
+    if NAME.fullmatch(name) or name.startswith(("_", ".")):
+        return False
+    try:
+        tree = ast.parse((directory / "__init__.py").read_text("utf-8"))
+    except (OSError, SyntaxError, ValueError):
+        return False
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            targets = node.targets
+        elif isinstance(node, ast.AnnAssign):
+            targets = [node.target]
+        else:
+            continue
+        if any(
+            isinstance(t, ast.Name) and t.id == "DESCRIPTION" for t in targets
+        ):
+            return True
+    return False
+
+
 def _list_domain(domain: _Domain) -> list[Listed]:
     try:
         directories = sorted(domain.root.iterdir())
@@ -170,9 +201,20 @@ def _list_domain(domain: _Domain) -> list[Listed]:
         for directory in directories
         if NAME.fullmatch(directory.name)
     ]
-    if domain.offered is not None:
-        names = sorted(set(domain.offered))
     found = []
+    if domain.offered is None:
+        for directory in directories:
+            if _is_misnamed_bootstrap(directory):
+                reason = (
+                    f"the name {directory.name!r} is not valid: "
+                    "a lowercase letter, then letters, digits or "
+                    "underscores"
+                )
+                found.append(
+                    Listed(f"{domain.name}/{directory.name}", "", reason)
+                )
+    else:
+        names = sorted(set(domain.offered))
     for name in names:
         bootstrap_id = f"{domain.name}/{name}"
         try:

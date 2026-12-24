@@ -830,6 +830,7 @@ class ListBootstrapsTestCase(unittest.TestCase):
             [item.id for item in result],
             [
                 "explodes",
+                "good/Camel",
                 "good/broken",
                 "good/entity",
                 "good/noparams",
@@ -841,13 +842,20 @@ class ListBootstrapsTestCase(unittest.TestCase):
     def test_a_candidate_that_is_no_bootstrap_is_skipped_silently(self) -> None:
         ids = set(self.by_id())
 
-        # no __init__.py, private, not lower case, no DESCRIPTION
-        for name in ("noinit", "_private", "Camel", "nodesc"):
+        # no __init__.py, private, no DESCRIPTION; `Camel` is listed as
+        # broken, because its name is not valid (it has a DESCRIPTION)
+        for name in ("noinit", "_private", "nodesc"):
             with self.subTest(name=name):
                 self.assertNotIn(f"good/{name}", ids)
         self.assertEqual(
             ids,
-            {"good/entity", "good/other", "good/broken", "good/noparams"},
+            {
+                "good/entity",
+                "good/other",
+                "good/broken",
+                "good/noparams",
+                "good/Camel",
+            },
         )
 
     def test_a_domain_with_only_a_directory_without_init_gives_nothing(
@@ -880,6 +888,58 @@ class ListBootstrapsTestCase(unittest.TestCase):
                 "good/noparams", "", "no Params class in tstdom_good.noparams"
             ),
         )
+
+    def test_a_directory_with_an_invalid_name_is_listed_with_a_reason(
+        self,
+    ) -> None:
+        """A bootstrap named `python-library` cannot join a domain: say so
+        instead of leaving it out without a word."""
+        make_domain_package(
+            self,
+            "tstdom_names",
+            {
+                "python-library": 'DESCRIPTION = "A"\n',
+                "Upper": 'DESCRIPTION: str = "A"\n',
+                "fine": (
+                    "from py_bootstrap.params import Params\n\n"
+                    'DESCRIPTION = "Fine"\n\n\n'
+                    "class Params(Params):\n    pass\n"
+                ),
+            },
+        )
+        patch_entry_points(self, [("names", "tstdom_names")])
+
+        listed = {item.id: item for item in list_bootstraps()}
+
+        self.assertEqual(
+            sorted(listed),
+            ["names/Upper", "names/fine", "names/python-library"],
+        )
+        self.assertIsNone(listed["names/fine"].reason)
+        for name in ("Upper", "python-library"):
+            with self.subTest(name=name):
+                item = listed[f"names/{name}"]
+                self.assertEqual(item.description, "")
+                self.assertIn(f"the name {name!r} is not valid", item.reason)
+                self.assertIn("lowercase letter", item.reason)
+
+    def test_a_directory_that_is_no_bootstrap_stays_out_of_the_list(
+        self,
+    ) -> None:
+        """No `DESCRIPTION`, a private name or a syntax error is not a
+        bootstrap, whatever the name."""
+        make_domain_package(
+            self,
+            "tstdom_helpers",
+            {
+                "My-Helpers": "X = 1\n",
+                "_private-bits": 'DESCRIPTION = "A"\n',
+                "Broken-Syntax": "DESCRIPTION = (\n",
+            },
+        )
+        patch_entry_points(self, [("helpers", "tstdom_helpers")])
+
+        self.assertEqual(list_bootstraps(), ())
 
     def test_a_reserved_param_name_is_listed_with_a_reason(self) -> None:
         domain = make_tmp(self) / "tstdom_reserved"
