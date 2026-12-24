@@ -25,6 +25,7 @@ def data(**changes: Any) -> dict[str, Any]:
         "required": [],
         "optional": [],
         "files": [],
+        "next_steps": [],
     }
     return {**base, **changes}
 
@@ -175,6 +176,39 @@ class FormatDescriptionTextTestCase(unittest.TestCase):
         )
 
         self.assertEqual(text, "a/b\nThing\n\nrequired:\n  --a  (pattern: a*)")
+
+    def test_the_next_steps_come_last_in_a_section_of_their_own(self) -> None:
+        text = format_description(
+            data(files=["a.txt"], next_steps=["Wire the unit."]), "text"
+        )
+
+        self.assertEqual(
+            text,
+            "a/b\nThing\n\nfiles:\n  a.txt\n\nnext steps:\n  Wire the unit.",
+        )
+
+    def test_a_text_of_many_lines_is_indented_without_trailing_spaces(
+        self,
+    ) -> None:
+        text = format_description(
+            data(next_steps=["One:\n\n    two()\nthree"]), "text"
+        )
+
+        self.assertEqual(
+            text, "a/b\nThing\n\nnext steps:\n  One:\n\n      two()\n  three"
+        )
+
+    def test_the_texts_of_the_chain_are_apart_by_a_blank_line(self) -> None:
+        text = format_description(
+            data(next_steps=["First.", "Second."]), "text"
+        )
+
+        self.assertEqual(
+            text, "a/b\nThing\n\nnext steps:\n  First.\n\n  Second."
+        )
+
+    def test_no_next_steps_leave_out_the_section(self) -> None:
+        self.assertNotIn("next steps", format_description(data(), "text"))
 
     def test_a_default_with_no_cli_help_follows_the_gap_alone(self) -> None:
         text = format_description(
@@ -353,8 +387,23 @@ class FormatDescriptionJsonTestCase(unittest.TestCase):
         self.assertNotIn("\\u00e9", text)
         self.assertEqual(
             list(json.loads(text)),
-            ["id", "description", "required", "optional", "files"],
+            [
+                "id",
+                "description",
+                "required",
+                "optional",
+                "files",
+                "next_steps",
+            ],
         )
+
+    def test_json_has_the_next_steps_last(self) -> None:
+        loaded = json.loads(
+            format_description(data(next_steps=["Wire @NAME@."]), "json")
+        )
+
+        self.assertEqual(list(loaded)[-1], "next_steps")
+        self.assertEqual(loaded["next_steps"], ["Wire @NAME@."])
 
     def test_json_has_null_for_a_derived_default(self) -> None:
         text = format_description(FULL, "json")

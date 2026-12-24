@@ -23,6 +23,30 @@ class BuildTestCase(unittest.TestCase):
         forbid_entry_points(self)
         self.dest = make_tmp(self) / "out"
 
+    def test_the_plan_carries_the_next_steps_rendered(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@WHO@"},
+            "who = Param()",
+            header='NEXT_STEPS = "Wire @WHO@."',
+        )
+
+        plan = build(root, self.dest, who="order")
+
+        self.assertEqual(plan.next_steps, ("Wire order.",))
+
+    def test_a_dry_run_carries_the_next_steps_too(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a"},
+            header='NEXT_STEPS = "Wire it."',
+        )
+
+        plan = build(root, self.dest, dry_run=True)
+
+        self.assertEqual(plan.next_steps, ("Wire it.",))
+        self.assertFalse(self.dest.exists())
+
     def test_a_bootstrap_by_path_is_written(self) -> None:
         build(ENTITY, self.dest, name="random-fish")
 

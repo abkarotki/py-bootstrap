@@ -7,7 +7,12 @@ import json
 from typing import Any, Literal
 
 from py_bootstrap.bootstrap import Bootstrap
-from py_bootstrap.cli.common import Command, get_option_name, get_param_help
+from py_bootstrap.cli.common import (
+    Command,
+    get_option_name,
+    get_param_help,
+    next_steps_lines,
+)
 from py_bootstrap.describe import describe_bootstrap
 
 
@@ -48,7 +53,8 @@ def format_description(
     ` (default: <default_from>)`, as it is, with no quotes. The parts that
     are not empty are joined by one space, and a param with no text at all
     is the bare name with no trailing spaces. A file is a line with its
-    path, indented by two spaces as a param is.
+    path, indented by two spaces as a param is. Then `next steps:` (when
+    there are any), the texts under it as `next_steps_lines` sets them.
     """
     if output == "json":
         return json.dumps(data, indent=2, ensure_ascii=False)
@@ -63,6 +69,8 @@ def format_description(
             lines += _param_lines(entries)
     if data["files"]:
         lines += ["", "files:", *(f"  {path}" for path in data["files"])]
+    if data["next_steps"]:
+        lines += ["", *next_steps_lines(data["next_steps"])]
     return "\n".join(lines)
 
 

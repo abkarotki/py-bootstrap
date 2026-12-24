@@ -49,6 +49,9 @@ files:
   (`../kit`). A package never reaches into the file tree of the user.
 - A cycle, an include that is no bootstrap, and an include that lies inside
   (or contains) another bootstrap of the chain are errors.
+- The `NEXT_STEPS` of the includes are told too: the bootstrap's own text
+  first, then each include's in order, all rendered with the params of the
+  whole build.
 - The descriptor of an include is not copied. A template and a plain file
   that render to one name (`README.md` and `README.md.tmpl`) clash.
 

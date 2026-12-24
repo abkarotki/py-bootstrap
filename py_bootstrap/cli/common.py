@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from py_bootstrap.bootstrap import Bootstrap
@@ -41,6 +41,18 @@ class Command:
 def get_option_name(name: str) -> str:
     """The CLI option of a param name: `author_email` is `--author-email`."""
     return "--" + name.replace("_", "-")
+
+
+def next_steps_lines(texts: Sequence[str]) -> list[str]:
+    """The block of `NEXT_STEPS`: the line `next steps:`, then the texts
+    indented by two spaces (a blank line stays empty), a blank line
+    between one text and the next. Shared by `build` and `describe`."""
+    lines = ["next steps:"]
+    for number, text in enumerate(texts):
+        if number:
+            lines.append("")
+        lines += [f"  {line}" if line else "" for line in text.splitlines()]
+    return lines
 
 
 def get_param_help(cli_help: str, pattern: str, note: str = "") -> str:

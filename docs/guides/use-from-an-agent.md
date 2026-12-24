@@ -29,7 +29,8 @@ $ bootstrap describe --output json examples/hello
     {"name": "name", "pattern": "[a-z][a-z0-9]*([-_][a-z0-9]+)*", "cli_help": "kebab or snake case", "reason": null}
   ],
   "optional": [],
-  "files": ["README.md", "commands/build.md", "..."]
+  "files": ["README.md", "commands/build.md", "..."],
+  "next_steps": []
 }
 ```
 
@@ -40,7 +41,8 @@ be derived (`"git config user.name is not set"`), else it is `null`.
 `default_from`, where a derived default comes from (`"git config
 user.name"`, or `"derived"`; `null` for a plain default). `files` are the paths as the bootstrap holds them, with the
 placeholders in them (`@PYTHON_NAME@/mod.py`); the rendered paths come from
-the next step.
+the next step. `next_steps` are the texts the author is told after a build
+(`NEXT_STEPS` of the bootstrap and of its includes), as written.
 
 ## 3. Look before you write
 
@@ -59,8 +61,10 @@ file is found here, not half way.
 $ bootstrap build --dest=demo examples/hello --name demo
 ```
 
-An existing file is an error; add `--force` to overwrite or `--skip-existing`
-to keep it. Params are options after the bootstrap, so
+After the files are written `build` prints the `next steps:` of the
+bootstrap, if it has any: what is left for you to do, read it. An existing
+file is an error; add `--force` to overwrite or `--skip-existing` to keep
+it. Params are options after the bootstrap, so
 `bootstrap build examples/hello --help` shows them for that bootstrap.
 
 ## Read the result by the exit code

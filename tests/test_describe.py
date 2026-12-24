@@ -32,6 +32,7 @@ ENTITY_DATA = {
     ],
     "optional": [],
     "files": [".gitignore", "@PYTHON_NAME@.py", "README.md", "docs/notes.txt"],
+    "next_steps": [],
 }
 
 
@@ -50,8 +51,29 @@ class DescribeTestCase(unittest.TestCase):
         data = describe(ENTITY)
 
         self.assertEqual(
-            list(data), ["id", "description", "required", "optional", "files"]
+            list(data),
+            [
+                "id",
+                "description",
+                "required",
+                "optional",
+                "files",
+                "next_steps",
+            ],
         )
+
+    def test_the_next_steps_are_the_texts_as_written(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a"},
+            "who = Param('me')",
+            header='NEXT_STEPS = "  Wire @WHO@.\\n"',
+        )
+
+        data = describe(root)
+
+        self.assertEqual(data["next_steps"], ["Wire @WHO@."])
+        self.assertEqual([item["name"] for item in data["optional"]], ["who"])
 
     def test_the_keys_of_an_entry_are_in_the_documented_order(self) -> None:
         root = write_bootstrap(

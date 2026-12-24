@@ -71,7 +71,7 @@ cheat sheet with a page per command; `tests/test_examples.py` keeps its pages in
   (`re.fullmatch`) on every read of a given and of a default value.
 - `render`: `@NAME@` placeholders (`@@` is a literal `@`); only `*.tmpl` files are rendered;
   paths are rendered too; a `dot-` prefix of a name gives a dotfile.
-- `bootstrap`: `Bootstrap`, `SourceFile`, `compose_params` (nested: own class, `compose_params` of each
+- `bootstrap`: `Bootstrap` (with `next_steps`, the descriptor's `NEXT_STEPS`), `SourceFile`, `collect_next_steps`, `compose_params` (nested: own class, `compose_params` of each
   include, then the domain class; a conflict or a raise of a foreign `Params` is broken, a conflict
   names only who takes part) and `collect_files` (the files of the includes, the includer
   wins, a clash is `IncludeError`; `with_descriptor` walks the bootstrap alone); `plan`: `make_plan` checks and

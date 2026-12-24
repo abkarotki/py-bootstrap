@@ -1,3 +1,4 @@
+import dataclasses
 import os
 import unittest
 from pathlib import Path
@@ -281,6 +282,125 @@ class DescribeTestCase(unittest.TestCase):
         bootstrap = make_bootstrap(self, {"a.txt": "a"})
 
         self.assertEqual(describe(bootstrap).files, ("a.txt",))
+
+
+def with_steps(
+    bootstrap: Bootstrap, text: str, *includes: Bootstrap
+) -> Bootstrap:
+    return dataclasses.replace(
+        bootstrap, next_steps=text, includes=tuple(includes)
+    )
+
+
+class NextStepsTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dest = make_tmp(self) / "out"
+
+    def test_the_text_is_rendered_with_the_params_and_stripped(self) -> None:
+        bootstrap = with_steps(
+            make_bootstrap(self, {"a.txt": "a"}),
+            "\nWire @NAME@ into the unit.\n",
+        )
+
+        plan = make_plan(bootstrap, self.dest, {"name": "order"})
+
+        self.assertEqual(plan.next_steps, ("Wire order into the unit.",))
+
+    def test_a_double_at_is_a_literal_at(self) -> None:
+        bootstrap = with_steps(
+            make_bootstrap(self, {"a.txt": "a"}), "Mail me@@example.com"
+        )
+
+        plan = make_plan(bootstrap, self.dest, {})
+
+        self.assertEqual(plan.next_steps, ("Mail me@example.com",))
+
+    def test_a_bootstrap_with_none_has_no_steps(self) -> None:
+        bootstrap = make_bootstrap(self, {"a.txt": "a"})
+
+        self.assertEqual(make_plan(bootstrap, self.dest, {}).next_steps, ())
+
+    def test_the_includer_comes_first_and_the_includes_see_all_params(
+        self,
+    ) -> None:
+        included = dataclasses.replace(
+            make_bootstrap(self, {"i.txt": "i"}),
+            id="tst/inc",
+            next_steps="Included for @NAME@.",
+        )
+        bootstrap = with_steps(
+            make_bootstrap(self, {"a.txt": "a"}), "Own for @NAME@.", included
+        )
+
+        plan = make_plan(bootstrap, self.dest, {"name": "order"})
+
+        self.assertEqual(
+            plan.next_steps, ("Own for order.", "Included for order.")
+        )
+
+    def test_an_undeclared_placeholder_fails_before_a_write(self) -> None:
+        bootstrap = with_steps(
+            make_bootstrap(self, {"a.txt": "a"}), "Wire @NOBODY@."
+        )
+
+        with self.assertRaises(errors.UnknownPlaceholderError) as caught:
+            make_plan(bootstrap, self.dest, {})
+
+        self.assertEqual(caught.exception.name, "NOBODY")
+        self.assertIn("NEXT_STEPS of tst/bootstrap", str(caught.exception))
+        self.assertFalse(self.dest.exists())
+
+    def test_a_param_that_only_the_text_uses_is_asked(self) -> None:
+        bootstrap = with_steps(
+            make_bootstrap(self, {"a.txt": "a"}), "Wire @NAME@."
+        )
+
+        described = describe(bootstrap)
+
+        self.assertEqual(names(described.required), ["name"])
+        with self.assertRaises(errors.MissingParamsError):
+            make_plan(bootstrap, self.dest, {})
+
+    def test_describe_gives_the_texts_as_written_in_order(self) -> None:
+        included = dataclasses.replace(
+            make_bootstrap(self, {"i.txt": "i"}),
+            id="tst/inc",
+            next_steps=" Second @NAME@. ",
+        )
+        bootstrap = with_steps(
+            make_bootstrap(self, {"a.txt": "a"}), "First @NAME@.", included
+        )
+
+        described = describe(bootstrap)
+
+        self.assertEqual(
+            described.next_steps, ("First @NAME@.", "Second @NAME@.")
+        )
+
+    def test_describe_has_none_for_a_bootstrap_with_none(self) -> None:
+        bootstrap = make_bootstrap(self, {"a.txt": "a"})
+
+        self.assertEqual(describe(bootstrap).next_steps, ())
+
+    def test_a_param_only_the_text_uses_is_not_unused(self) -> None:
+        class Own(NameParams):
+            title_line = Param("x")
+
+        bootstrap = with_steps(
+            make_bootstrap(self, {"a.txt.tmpl": "@NAME@"}, params=Own),
+            "Say @TITLE_LINE@.",
+        )
+
+        diagnosis = diagnose(bootstrap)
+
+        self.assertEqual((diagnosis.unknown, diagnosis.unused_own), ((), ()))
+
+    def test_diagnose_reports_a_typo_of_the_text(self) -> None:
+        bootstrap = with_steps(
+            make_bootstrap(self, {"a.txt.tmpl": "@NAME@"}), "Wire @TYPO@."
+        )
+
+        self.assertEqual(diagnose(bootstrap).unknown, ("typo",))
 
 
 class DiagnoseTestCase(unittest.TestCase):

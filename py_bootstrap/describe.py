@@ -36,6 +36,7 @@ def describe_bootstrap(bootstrap: Bootstrap) -> dict[str, Any]:
             {"name", "pattern", "cli_help", "default", "default_from"}
         ]
         "files": [str]                 sorted, placeholders as written
+        "next_steps": [str]            the `NEXT_STEPS` texts, as written
 
     The lists are those of `plan.describe`, in its order. `default` is the
     string of a default that is a plain string, and `None` (`null`) for one
@@ -46,7 +47,9 @@ def describe_bootstrap(bootstrap: Bootstrap) -> dict[str, Any]:
     `plan.describe` and `build --help` do, so it is true for this machine:
     `author` is required where there is no git config, and its `reason` is
     then `"git config user.name is not set"` (`None` for a param that has
-    no default at all).
+    no default at all). `next_steps` is the text of `NEXT_STEPS` of the
+    bootstrap, then of each of its includes (those that have one), stripped
+    and with the `@NAME@` placeholders as written; empty for none.
     """
     described = describe_plan(bootstrap)
     return {
@@ -65,6 +68,7 @@ def describe_bootstrap(bootstrap: Bootstrap) -> dict[str, Any]:
             for param in described.optional
         ],
         "files": list(described.files),
+        "next_steps": list(described.next_steps),
     }
 
 

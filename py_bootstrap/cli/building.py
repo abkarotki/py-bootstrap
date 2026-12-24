@@ -12,6 +12,7 @@ from py_bootstrap.cli.common import (
     Command,
     get_option_name,
     get_param_help,
+    next_steps_lines,
     read_params,
     regexp_validator,
 )
@@ -103,7 +104,10 @@ def _note(param: Param, reasons: Mapping[str, str]) -> str:
 
 
 def run(namespace: argparse.Namespace, bootstrap: Bootstrap | None) -> int:
-    """Make the plan and apply it, or print its paths for `--dry-run`."""
+    """Make the plan and apply it, or print its paths for `--dry-run`.
+
+    After a write the `next steps:` block of the plan is printed (nothing
+    for a bootstrap with none, nothing under `--dry-run`)."""
     assert bootstrap is not None, "build gets its target"
     if namespace.force:
         on_conflict = OnConflict.OVERWRITE
@@ -120,6 +124,8 @@ def run(namespace: argparse.Namespace, bootstrap: Bootstrap | None) -> int:
             print(path)
     else:
         apply_plan(plan, on_conflict)
+        if plan.next_steps:
+            print("\n".join(next_steps_lines(plan.next_steps)))
     return 0
 
 

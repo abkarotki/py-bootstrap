@@ -617,6 +617,13 @@ def _open(place: _Place) -> tuple[Bootstrap, list[str]]:
             "DESCRIPTION",
             place.id,
         )
+    next_steps = getattr(descriptor, "NEXT_STEPS", "")
+    if not isinstance(next_steps, str):
+        raise _make_broken(
+            place.id,
+            f"NEXT_STEPS must be a str, not {type(next_steps).__name__} "
+            f"in {where}",
+        )
     params = getattr(descriptor, "Params", None)
     if not (isinstance(params, type) and issubclass(params, Params)):
         raise _make_broken(place.id, f"no Params class in {where}")
@@ -638,5 +645,6 @@ def _open(place: _Place) -> tuple[Bootstrap, list[str]]:
         description=description,
         params=params,
         domain_params=place.domain.params if place.domain else None,
+        next_steps=next_steps,
     )
     return bootstrap, list(refs)

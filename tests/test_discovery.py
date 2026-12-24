@@ -30,6 +30,7 @@ from tests.helpers import (
     patch_entry_points,
     purge_path_modules,
     use_domains,
+    write_bootstrap,
     write_files,
 )
 
@@ -1186,6 +1187,55 @@ def includer(include: str) -> str:
         f'DESCRIPTION = "Includer"\nINCLUDES = [{include!r}]\n\n\n'
         "class Params(Params):\n    pass\n"
     )
+
+
+class NextStepsTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        forbid_entry_points(self)
+
+    def test_the_text_is_read_from_the_descriptor(self) -> None:
+        root = write_bootstrap(
+            self, {"a.txt": "a"}, header='NEXT_STEPS = "Wire @NAME@."'
+        )
+
+        self.assertEqual(load(root).next_steps, "Wire @NAME@.")
+
+    def test_a_descriptor_with_none_has_an_empty_text(self) -> None:
+        root = write_bootstrap(self, {"a.txt": "a"})
+
+        self.assertEqual(load(root).next_steps, "")
+
+    def test_a_text_that_is_no_str_is_a_broken_bootstrap(self) -> None:
+        root = write_bootstrap(self, {"a.txt": "a"}, header="NEXT_STEPS = 42")
+
+        with self.assertRaises(errors.BrokenBootstrapError) as caught:
+            load(root)
+
+        self.assertIn(
+            "NEXT_STEPS must be a str, not int", str(caught.exception)
+        )
+
+    def test_a_listed_bootstrap_with_a_bad_text_is_broken(self) -> None:
+        make_domain_package(
+            self,
+            "tstdom_steps",
+            {
+                "num": (
+                    "from py_bootstrap.params import Params as B\n"
+                    'DESCRIPTION = "Num"\nNEXT_STEPS = 42\n\n\n'
+                    "class Params(B): ...\n"
+                )
+            },
+        )
+        patch_entry_points(self, [("n", "tstdom_steps")])
+
+        result = list_bootstraps()
+
+        self.assertEqual([item.id for item in result], ["n/num"])
+        self.assertEqual(
+            result[0].reason,
+            "NEXT_STEPS must be a str, not int in tstdom_steps.num",
+        )
 
 
 class KebabIdTestCase(unittest.TestCase):

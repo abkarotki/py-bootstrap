@@ -58,14 +58,19 @@ def write_bootstrap(
     *,
     description: str = "A test",
     name: str = "bootstrap",
+    header: str = "",
 ) -> Path:
     """A bootstrap by path in a temporary directory: `files`, and a
     descriptor whose `Params` class has `body` (source of its attributes;
-    `Param` and `computed` are in scope). Modules it loads are purged."""
+    `Param` and `computed` are in scope) and whose module has `header`
+    (source of more attributes: `NEXT_STEPS = "..."`). Modules it loads are
+    purged."""
     purge_path_modules(test)
     source = (
         "from py_bootstrap.params import Param, Params as _Base, computed\n\n"
-        f"DESCRIPTION = {description!r}\n\n\n"
+        f"DESCRIPTION = {description!r}\n"
+        + (textwrap.dedent(header).strip() + "\n" if header else "")
+        + "\n\n"
         "class Params(_Base):\n"
         + textwrap.indent(textwrap.dedent(body) or "...", "    ")
         + "\n"
