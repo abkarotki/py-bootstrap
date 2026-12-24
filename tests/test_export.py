@@ -10,7 +10,9 @@ from py_bootstrap.export import export, export_bootstrap
 from tests.helpers import (
     chdir,
     forbid_entry_points,
+    make_domain_package,
     make_tmp,
+    patch_entry_points,
     use_domains,
     write_bootstrap,
     write_files,
@@ -253,6 +255,31 @@ class ExportDefaultDestTestCase(unittest.TestCase):
             {"__init__.py", "@PYTHON_NAME@.py.tmpl"},
         )
         self.assertFalse((self.cwd / "good").exists())
+
+    def test_the_default_of_a_two_part_name_is_the_directory_name(
+        self,
+    ) -> None:
+        """The id is `dom/op-policy`, the directory stays a package name."""
+        make_domain_package(
+            self,
+            "tstdom_export_two",
+            {
+                "op_policy": (
+                    "from py_bootstrap.params import Params\n\n"
+                    'DESCRIPTION = "Policy"\n\n\n'
+                    "class Params(Params):\n    pass\n"
+                )
+            },
+        )
+        patch_entry_points(self, [("dom", "tstdom_export_two")])
+
+        result = export("dom/op-policy")
+
+        self.assertEqual(
+            {p.relative_to(self.cwd / "op_policy").as_posix() for p in result},
+            {"__init__.py"},
+        )
+        self.assertFalse((self.cwd / "op-policy").exists())
 
 
 class ExportConflictTestCase(unittest.TestCase):

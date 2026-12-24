@@ -39,8 +39,8 @@ def export_bootstrap(
     out. It is the bootstrap alone: with `INCLUDES` the own `__init__.py` is
     copied as it is, and the `Params` of the domain are not added.
 
-    `dest` is `./<name>`, where `name` is the part of the id after the last
-    `/` (the directory name for a path). The result is the paths that were
+    `dest` is `./<name>`, where `name` is the directory name of the
+    bootstrap (`op_policy` for `ingots/op-policy`). The result is the paths that were
     written, absolute, sorted by their `as_posix()` text as `build` sorts
     its dry run; with `dry_run` the ones that would be, and nothing is
     written.
@@ -54,7 +54,7 @@ def export_bootstrap(
     source (`cd kit && bootstrap export ./` would make `kit/kit`).
     """
     if dest is None:
-        dest = Path(".") / bootstrap.id.rsplit("/", 1)[-1]
+        dest = Path(".") / bootstrap.root.name
     dest = dest.resolve()
     root = bootstrap.root.resolve()
     if dest == root or root in dest.parents:

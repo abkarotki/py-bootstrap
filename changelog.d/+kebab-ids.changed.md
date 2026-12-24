@@ -1,0 +1,1 @@
+The id of a bootstrap shows the underscores of its package name as hyphens (`ingots/op-policy` for `op_policy`) in `list`, `describe` and every message; both spellings are read, in a target, in `INCLUDES`, in `__all__` of a domain and in `PARAMS` of `BootstrapContractMixin`. `export` names the default directory after the directory of the bootstrap.

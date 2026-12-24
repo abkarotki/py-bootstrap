@@ -49,7 +49,9 @@ check).
 ## Domain
 
 - **Bootstrap**: a directory of files, the unit of generation. Id
-  `domain/name`, the same everywhere (`py/library`, `ingots/entity`).
+  `domain/name`, the same everywhere (`py/library`, `ingots/entity`); the
+  name has hyphens where the package has underscores (`ingots/op-policy`
+  for the package `op_policy`), and both spellings are read.
 - **Domain**: the group of bootstraps of one package; the name of the
   `py_bootstrap` entry point. May declare the params common to its
   bootstraps.
@@ -842,7 +844,11 @@ contract ("Testing"): the test of a domain is three lines.
 2. A directory is built as `build ./dir` (a path as the reference, no
    `--src`, no `build-local`, no search order): in 1.0.
 3. The descriptor is Python (`__init__.py`), no dependency for a file format.
-4. An id is always `domain/name`.
+4. An id is always `domain/name`. The name is the package name with its
+   inner underscores shown as hyphens (`op_policy` is `ingots/op-policy`),
+   the one form that every output uses; both spellings are read, in a
+   target, in `INCLUDES`, in `__all__` and in `PARAMS`. No map: the
+   directories keep their underscores (a hyphen cannot be imported).
 5. `pin()` is in the prototype and a helper of the core.
 6. The kit templates are ours: `claude-kit` becomes a domain (`kit/...`)
    that includes the generic bootstraps `py/*` and adds its own templates,

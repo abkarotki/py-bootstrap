@@ -19,7 +19,12 @@ from dataclasses import replace
 from pathlib import Path
 
 from py_bootstrap.bootstrap import Bootstrap, compose_params
-from py_bootstrap.discovery import find_domains, list_bootstraps, load
+from py_bootstrap.discovery import (
+    canonical_id,
+    find_domains,
+    list_bootstraps,
+    load,
+)
 from py_bootstrap.errors import (
     BootstrapError,
     InvalidParamError,
@@ -277,8 +282,11 @@ class BootstrapContractMixin(_TestCaseBase):
                 self.fail(f"the domain {domain!r} has no bootstrap")
             self.fail(f"the domain {domain!r} is not installed")
         ids = {item.id for item in listed}
+        params = {
+            canonical_id(key): value for key, value in self.PARAMS.items()
+        }
         for key in self.PARAMS:
-            if key not in ids:
+            if canonical_id(key) not in ids:
                 with self.subTest(params=key):
                     self.fail(
                         f"PARAMS names {key!r}, which is no bootstrap of "
@@ -289,6 +297,6 @@ class BootstrapContractMixin(_TestCaseBase):
             with self.subTest(bootstrap=item.id):
                 if item.reason is not None:
                     self.fail(f"{item.id}: {item.reason}")
-                problems = check(item.id, self.PARAMS.get(item.id))
+                problems = check(item.id, params.get(item.id))
                 if problems:
                     self.fail("\n".join(problems))
