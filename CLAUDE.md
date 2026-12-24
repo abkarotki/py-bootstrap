@@ -126,8 +126,9 @@ Changes follow the flows of `~/.claude/flows/README.md` with the agents
 `tester`, `coder`, `reviewer`, `servicer`. What a slice is written in comes
 with its brief, the keys of `~/.claude/standards/` (here `python`, and
 those of the other files it touches: `yaml`, `make`, `changelog`, ...); the
-rules of this repository for an agent, beyond them, are in
-`.claude/agents-local/<agent>.md`. Of this repository:
+rules of this repository beyond them are in `.claude/standards/`
+(`code.md`, `tests.md`, by role) and `.claude/agents-local/<agent>.md`. Of
+this repository:
 
 - One area, the root: every brief and every call of an agent says
   `Area: .`.
