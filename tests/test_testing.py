@@ -932,6 +932,24 @@ class BootstrapContractMixinTestCase(TestCase):
 
         self.assertEqual((result.failures, result.errors), ([], []))
 
+    def test_params_may_name_a_bootstrap_by_either_spelling(self) -> None:
+        self.domain(
+            {
+                "op_policy/__init__.py": source("widget_label = Param()"),
+                "op_policy/f.txt.tmpl": "@WIDGET_LABEL@",
+            }
+        )
+        for key in ("tsttd/op-policy", "tsttd/op_policy"):
+            with self.subTest(key=key):
+
+                class Case(testing.BootstrapContractMixin, unittest.TestCase):
+                    DOMAIN = "tsttd"
+                    PARAMS = {key: {"widget_label": "x"}}
+
+                result = run_case(Case)
+
+                self.assertEqual((result.failures, result.errors), ([], []))
+
     def test_a_required_param_with_no_value_is_a_failure_naming_it(
         self,
     ) -> None:

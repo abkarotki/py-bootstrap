@@ -10,6 +10,7 @@ from unittest import mock
 from py_bootstrap import errors
 from py_bootstrap.discovery import (
     Listed,
+    canonical_id,
     find_domains,
     is_path,
     list_bootstraps,
@@ -1170,3 +1171,121 @@ class ListBootstrapsTestCase(unittest.TestCase):
             "No module named 'tstdom_not_installed_anywhere'",
         )
         self.assertTrue(by_id["x"].reason)
+
+
+POLICY = (
+    "from py_bootstrap.params import Params\n\n"
+    'DESCRIPTION = "Policy"\n\n\n'
+    "class Params(Params):\n    pass\n"
+)
+
+
+def includer(include: str) -> str:
+    return (
+        "from py_bootstrap.params import Params\n\n"
+        f'DESCRIPTION = "Includer"\nINCLUDES = [{include!r}]\n\n\n'
+        "class Params(Params):\n    pass\n"
+    )
+
+
+class KebabIdTestCase(unittest.TestCase):
+    """The id of `op_policy` is `dom/op-policy`; both spellings are read."""
+
+    def domain(self, init: str = "", **bootstraps: str) -> None:
+        root = make_tmp(self)
+        write_files(
+            root,
+            {
+                "tstdom_kebab/__init__.py": init,
+                **{
+                    f"tstdom_kebab/{name}/__init__.py": source
+                    for name, source in bootstraps.items()
+                },
+            },
+        )
+        sys.path.insert(0, str(root))
+        self.addCleanup(sys.path.remove, str(root))
+        for name in (
+            "tstdom_kebab",
+            *(f"tstdom_kebab.{n}" for n in bootstraps),
+        ):
+            self.addCleanup(sys.modules.pop, name, None)
+        patch_entry_points(self, [("dom", "tstdom_kebab")])
+
+    def test_canonical_id_turns_underscores_of_the_name_into_hyphens(
+        self,
+    ) -> None:
+        self.assertEqual(canonical_id("dom/op_policy"), "dom/op-policy")
+        self.assertEqual(canonical_id("dom/op-policy"), "dom/op-policy")
+        self.assertEqual(canonical_id("my_dom/a_b_c"), "my_dom/a-b-c")
+
+    def test_canonical_id_leaves_what_is_not_an_id_as_it_is(self) -> None:
+        for text in ("op_policy", "./op_policy", "a/b/c_d", "/x_y"):
+            with self.subTest(text=text):
+                self.assertEqual(canonical_id(text), text)
+
+    def test_both_spellings_load_the_same_bootstrap_by_a_hyphen_id(
+        self,
+    ) -> None:
+        self.domain(op_policy=POLICY)
+
+        for spelling in ("dom/op-policy", "dom/op_policy"):
+            with self.subTest(spelling=spelling):
+                bootstrap = load(spelling)
+                self.assertEqual(bootstrap.id, "dom/op-policy")
+                self.assertEqual(bootstrap.root.name, "op_policy")
+
+    def test_list_shows_the_hyphen_id(self) -> None:
+        self.domain(op_policy=POLICY)
+
+        self.assertEqual(
+            list_bootstraps(), (Listed("dom/op-policy", "Policy", None),)
+        )
+
+    def test_an_unknown_name_is_named_by_the_hyphen_id(self) -> None:
+        self.domain(op_policy=POLICY)
+
+        with self.assertRaises(errors.UnknownBootstrapError) as raised:
+            load("dom/no_such")
+
+        self.assertIn("dom/no-such", str(raised.exception))
+
+    def test_all_names_a_package_and_either_spelling_offers_it(self) -> None:
+        for entry in ("op_policy", "op-policy"):
+            with self.subTest(entry=entry):
+                self.domain(
+                    init=f"__all__ = [{entry!r}]\n",
+                    op_policy=POLICY,
+                    hidden=POLICY,
+                )
+
+                self.assertEqual(
+                    [item.id for item in list_bootstraps()], ["dom/op-policy"]
+                )
+                self.assertEqual(load("dom/op-policy").id, "dom/op-policy")
+                with self.assertRaises(errors.UnknownBootstrapError):
+                    load("dom/hidden")
+
+    def test_an_include_by_either_spelling_is_that_bootstrap(self) -> None:
+        for spelling in ("dom/op-policy", "dom/op_policy"):
+            with self.subTest(spelling=spelling):
+                self.domain(op_policy=POLICY, top=includer(spelling))
+
+                bootstrap = load("dom/top")
+
+                self.assertEqual(
+                    [include.id for include in bootstrap.includes],
+                    ["dom/op-policy"],
+                )
+
+    def test_a_cycle_is_named_by_the_hyphen_ids(self) -> None:
+        self.domain(
+            one_way=includer("dom/two_way"), two_way=includer("dom/one-way")
+        )
+
+        with self.assertRaises(errors.IncludeError) as raised:
+            load("dom/one-way")
+
+        self.assertIn(
+            "dom/one-way -> dom/two-way -> dom/one-way", str(raised.exception)
+        )

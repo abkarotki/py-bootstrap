@@ -24,11 +24,16 @@ In `pyproject.toml` of your package:
 ```
 
 A directory is a bootstrap if its name matches `^[a-z]\w*$` and its
-`__init__.py` has a `DESCRIPTION`. The name is a Python package name, so a
-hyphen is not allowed (`python_library`, not `python-library`): a directory
-whose `__init__.py` has a `DESCRIPTION` but whose name is not valid is shown
-by `list` as `BROKEN` with the rule of the name. (A bootstrap by a path,
-`./python-library`, has no such limit.)
+`__init__.py` has a `DESCRIPTION`. The name is a Python package name, so the
+directory has no hyphen (`op_policy`, not `op-policy`); a directory whose
+`__init__.py` has a `DESCRIPTION` but whose name is not valid is shown by
+`list` as `BROKEN` with the rule of the name.
+
+The id shows an underscore between two words as a hyphen: the directory
+`op_policy` of the domain `ingots` is `ingots/op-policy`, in `list`,
+`describe` and every message. Both spellings are read, on the command line,
+in `INCLUDES`, in `__all__` and in the `PARAMS` of the contract test. (A
+bootstrap by a path, `./op-policy`, is the name of its directory.)
 
 ## 3. Use it
 

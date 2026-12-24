@@ -42,6 +42,7 @@ from py_bootstrap.params import Params
 
 GROUP = "py_bootstrap"
 NAME = re.compile(r"[a-z]\w*")
+_WORD_BREAK = re.compile(r"(?<=[^\W_])_(?=[^\W_])")
 RESERVED = frozenset(
     {
         "dest",
@@ -54,6 +55,27 @@ RESERVED = frozenset(
         "on_conflict",
     }
 )
+
+
+def canonical_id(bootstrap_id: str) -> str:
+    """The id of `domain/name` as it is shown: the name has hyphens where
+    the package has underscores (`ingots/op-policy` for `op_policy`).
+    Both spellings are read; anything that is not `domain/name` (a path,
+    a text of another form) is returned as it is."""
+    parts = bootstrap_id.split("/")
+    if is_path(bootstrap_id) or len(parts) != 2 or not all(parts):
+        return bootstrap_id
+    return f"{parts[0]}/{_kebab(parts[1])}"
+
+
+def _kebab(name: str) -> str:
+    """An underscore between two letters or digits is a hyphen; a leading,
+    a trailing and a doubled one stay."""
+    return _WORD_BREAK.sub("-", name)
+
+
+def _package_name(name: str) -> str:
+    return name.replace("-", "_")
 
 
 def split_id(bootstrap_id: str) -> tuple[str, str]:
@@ -216,7 +238,7 @@ def _list_domain(domain: _Domain) -> list[Listed]:
     else:
         names = sorted(set(domain.offered))
     for name in names:
-        bootstrap_id = f"{domain.name}/{name}"
+        bootstrap_id = f"{domain.name}/{_kebab(name)}"
         try:
             if not NAME.fullmatch(name):
                 raise UnknownBootstrapError(f"no bootstrap {name!r}", name)
@@ -281,6 +303,7 @@ def _locate_id(bootstrap_id: str, *, offered_only: bool) -> _Place:
     """Where `domain/name` is. A target must be offered by its domain
     (`__all__`); an include need not be."""
     domain_name, name = split_id(bootstrap_id)
+    name = _package_name(name)
     if not NAME.fullmatch(name):
         raise UnknownBootstrapError(
             f"{bootstrap_id!r} is not the id of a bootstrap", bootstrap_id
@@ -298,7 +321,7 @@ def _locate_id(bootstrap_id: str, *, offered_only: bool) -> _Place:
 
 
 def _find_id_place(domain: _Domain, name: str) -> _Place:
-    bootstrap_id = f"{domain.name}/{name}"
+    bootstrap_id = f"{domain.name}/{_kebab(name)}"
     root = domain.root / name
     if not (root / "__init__.py").is_file():
         raise UnknownBootstrapError(
@@ -493,7 +516,7 @@ def _read_domain(domain: str, root: Path, package: str) -> _Domain:
         ):
             reason = f"__all__ of {package} must be a list or tuple of str"
             return _Domain(domain, root, package, params, None, reason)
-        offered = frozenset(names)
+        offered = frozenset(_package_name(name) for name in names)
     return _Domain(domain, root, package, params, offered)
 
 
