@@ -35,7 +35,9 @@ $ bootstrap describe --output json examples/hello
 
 `required` must all be given; each has a `pattern` that the whole value must
 match. `optional` carry a `default` (`null` when it is derived from other
-params). `files` are the paths a build would write.
+params). `files` are the paths as the bootstrap holds them, with the
+placeholders in them (`@PYTHON_NAME@/mod.py`); the rendered paths come from
+the next step.
 
 ## 3. Look before you write
 
@@ -43,7 +45,8 @@ params). `files` are the paths a build would write.
 $ bootstrap build --dry-run --dest=demo examples/hello --name demo
 ```
 
-Prints the paths and writes nothing. A build checks and renders everything
+Prints the paths as they would be written (`demo_app/mod.py`) and writes
+nothing. A build checks and renders everything
 before it writes the first file, so a bad param or a clash with an existing
 file is found here, not half way.
 

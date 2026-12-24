@@ -50,11 +50,47 @@ failure with its reason, so is a key of `PARAMS` that no bootstrap of the
 domain has, and so is an empty domain or one that is not installed (almost
 always a wrong `DOMAIN`).
 
+The mixin takes the name of an installed domain. A bootstrap that is not in
+one (the `./bootstraps/<name>` of an application, a bootstrap under
+development) is tested with the pieces, from a plain `TestCase`.
+
 The pieces are public too:
 
 `check(reference, params)` / `check_bootstrap(bootstrap, params)`
-: The same contract, as a list of lines (empty is good).
+: The same contract, as a tuple of lines (empty is good). `reference` is an
+  id or a path.
 
 `built(reference, params)`
 : A context manager: builds into a temporary directory and gives its path,
   for tests of the result (does the generated project pass its own tests?).
+
+```python
+import unittest
+
+from py_bootstrap.testing import built, check
+
+
+class TestHello(unittest.TestCase):
+    PARAMS = {"name": "demo-app"}
+
+    def test_the_contract(self) -> None:
+        self.assertEqual(check("./bootstraps/hello", self.PARAMS), ())
+
+    def test_the_result_is_what_the_project_expects(self) -> None:
+        with built("./bootstraps/hello", self.PARAMS) as dest:
+            self.assertTrue((dest / "demo_app" / "__init__.py").is_file())
+```
+
+## Has the project drifted from its bootstrap?
+
+`build` into a temporary directory and compare with `diff`; nothing else is
+needed:
+
+```console
+$ bootstrap build --dest=/tmp/fresh ./bootstraps/hello --name demo-app
+$ diff -r /tmp/fresh .
+```
+
+Files only in the project are its own, files that differ are what the author
+changed after the build, and a file only in the fresh tree is new in the
+bootstrap.

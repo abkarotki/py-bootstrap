@@ -24,12 +24,25 @@ In `pyproject.toml` of your package:
 ```
 
 A directory is a bootstrap if its name matches `^[a-z]\w*$` and its
-`__init__.py` has a `DESCRIPTION`.
+`__init__.py` has a `DESCRIPTION`. The name is a Python package name, so a
+hyphen is not allowed (`python_library`, not `python-library`): a directory
+whose `__init__.py` has a `DESCRIPTION` but whose name is not valid is shown
+by `list` as `BROKEN` with the rule of the name. (A bootstrap by a path,
+`./python-library`, has no such limit.)
 
 ## 3. Use it
 
 ```console
 $ bootstrap build <domain>/<name> --help
+```
+
+To run the domain from any directory, before it is installed anywhere, give
+the interpreter and the package (`bootstrap` needs Python 3.13 or newer, and
+`uvx` may pick an older one):
+
+```console
+$ uvx --python 3.13 --from ak-py-bootstrap --with ./path/to/package \
+    bootstrap list
 ```
 
 To share params across the domain and to choose what is offered, see

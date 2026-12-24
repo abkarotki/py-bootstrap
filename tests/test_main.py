@@ -668,19 +668,24 @@ class MainListTestCase(unittest.TestCase):
         self.assertTrue(out.endswith("\n"))
         self.assertFalse(out.endswith("\n\n"))
         lines = out.splitlines()
-        self.assertEqual(len(lines), 5)
+        self.assertEqual(len(lines), 6)
         self.assertEqual(
             lines[0],
+            "good/Camel     BROKEN: the name 'Camel' is not valid: "
+            "a lowercase letter, then letters, digits or underscores",
+        )
+        self.assertEqual(
+            lines[1],
             "good/broken    BROKEN: "
             "cannot import tstdom_good.broken: RuntimeError: boom",
         )
-        self.assertEqual(lines[1], "good/entity    Entity of a domain")
+        self.assertEqual(lines[2], "good/entity    Entity of a domain")
         self.assertEqual(
-            lines[2],
+            lines[3],
             "good/noparams  BROKEN: no Params class in tstdom_good.noparams",
         )
-        self.assertEqual(lines[3], "good/other     A bootstrap with no params")
-        self.assertEqual(lines[4], "other/thing    A thing")
+        self.assertEqual(lines[4], "good/other     A bootstrap with no params")
+        self.assertEqual(lines[5], "other/thing    A thing")
 
     def test_json_is_on_stdout_with_a_newline(self) -> None:
         use_domains(self, GOOD_AND_OTHER)
@@ -694,6 +699,7 @@ class MainListTestCase(unittest.TestCase):
         self.assertEqual(
             [e["id"] for e in data],
             [
+                "good/Camel",
                 "good/broken",
                 "good/entity",
                 "good/noparams",
