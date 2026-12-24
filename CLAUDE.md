@@ -48,7 +48,8 @@ Line length differs by tool on purpose: black formats at 80, flake8 allows 88.
 
 Every PR must add one file to `changelog.d/` named `<issue>.<type>.md`, or `+<slug>.<type>.md`
 when there is no issue number (types: `added`/`changed`/`deprecated`/`removed`/`fixed`/`security`,
-and `misc` for an internal change, which may be empty and never reaches `CHANGELOG.md`).
+and `misc` for an internal change, which may be empty and never reaches `CHANGELOG.md`); how
+an entry is written: `~/.claude/standards/changelog-entries.md`.
 CI enforces this; `make cl-check` mirrors it. The version is in `pyproject.toml` alone;
 `make release VERSION=X.Y.Z` sets it. A tag `vX.Y.Z` publishes (see the routine targets in the
 section on flows).
@@ -119,11 +120,15 @@ Stdlib only: the zero runtime dependencies rule holds.
 `tests/tst_domains/`, shared helpers in `tests/helpers.py`. Tests that write files create them
 under a temporary directory and clean up. mypy relaxes several error codes for `tests.*`.
 
-## Flows and agents (claude-kit >= 0.2.0)
+## Flows and agents (claude-kit >= 0.3.0)
 
 Changes follow the flows of `~/.claude/flows/README.md` with the agents
-`tester`, `coder`, `reviewer`, `servicer`; their rules for this repository
-are in `.claude/agents-local/`. Of this repository:
+`tester`, `coder`, `reviewer`, `servicer`. What a slice is written in comes
+with its brief, the keys of `~/.claude/standards/` (here `python`, and
+those of the other files it touches: `yaml`, `make`, `changelog`, ...); the
+rules of this repository beyond them are in `.claude/standards/`
+(`code.md`, `tests.md`, by role) and `.claude/agents-local/<agent>.md`. Of
+this repository:
 
 - One area, the root: every brief and every call of an agent says
   `Area: .`.
@@ -140,10 +145,7 @@ are in `.claude/agents-local/`. Of this repository:
 - Never commit, amend, push, open a pull request or tag on your own
   initiative: show the summary and the proposed message and wait for the
   approval of that commit. The user merges pull requests.
-- Commits and pull requests: a short title of what was done, a blank line,
-  then a body of a few sentences saying what was done, never empty (a
-  squashed pull request takes it as its message); lines within 72 columns;
-  no rationale.
+- Commits and pull requests: `~/.claude/standards/git.md`.
 
 ## Notes
 
