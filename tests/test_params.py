@@ -727,6 +727,91 @@ class PinTestCase(unittest.TestCase):
         self.assertEqual(KitParams({"kit": ">=2"}).kit, ">=2")
 
 
+class DefaultFromTestCase(unittest.TestCase):
+    def test_a_constant_and_a_required_param_have_no_source(self) -> None:
+        self.assertIsNone(Param("x").default_from)
+        self.assertIsNone(Param("").default_from)
+        self.assertIsNone(Param().default_from)
+
+    def test_a_function_is_derived(self) -> None:
+        self.assertEqual(Param(lambda params: "x").default_from, "derived")
+
+    def test_git_config_names_its_key(self) -> None:
+        self.assertEqual(
+            Param(git_config("user.name")).default_from,
+            "git config user.name",
+        )
+
+    def test_pin_names_its_distribution(self) -> None:
+        self.assertEqual(
+            Param(pin("kit")).default_from, "the installed version of kit"
+        )
+
+
+class ReasonsTestCase(unittest.TestCase):
+    def test_a_default_that_cannot_be_derived_gives_its_reason(self) -> None:
+        isolate_git(self, None)
+
+        silent = TstAuthor(silent=True)
+        silent.author
+
+        self.assertEqual(silent.missing, ["author"])
+        self.assertEqual(
+            silent.reasons, {"author": "git config user.name is not set"}
+        )
+
+    def test_a_missing_pin_gives_its_reason(self) -> None:
+        def lookup(dist: str) -> str:
+            raise importlib.metadata.PackageNotFoundError(dist)
+
+        class KitParams(Params):
+            kit = Param(default=pin("kit", version=lookup))
+
+        silent = KitParams(silent=True)
+        silent.kit
+
+        self.assertEqual(
+            silent.reasons,
+            {"kit": "kit is not installed, so it cannot be pinned"},
+        )
+
+    def test_a_required_param_has_no_reason(self) -> None:
+        class P(Params):
+            first = Param()
+
+        silent = P(silent=True)
+        silent.first
+
+        self.assertEqual(silent.missing, ["first"])
+        self.assertEqual(silent.reasons, {})
+
+    def test_the_root_of_a_chain_gives_its_reason(self) -> None:
+        isolate_git(self, None)
+
+        class P(Params):
+            author = Param(git_config("user.name"))
+
+            @computed
+            def signature(self) -> str:
+                return f"by {self.author}"
+
+        silent = P(silent=True)
+        silent.signature
+
+        self.assertEqual(silent.missing, ["author"])
+        self.assertEqual(
+            silent.reasons, {"author": "git config user.name is not set"}
+        )
+
+    def test_nothing_is_missing_so_there_is_no_reason(self) -> None:
+        isolate_git(self, GIT_CONFIG)
+
+        silent = TstAuthor(silent=True)
+        silent.author
+
+        self.assertEqual(silent.reasons, {})
+
+
 class PinThroughParamTestCase(unittest.TestCase):
     def test_a_default_that_pins_a_missing_distribution_says_so(self) -> None:
         class KitParams(Params):

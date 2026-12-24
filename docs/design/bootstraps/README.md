@@ -355,8 +355,11 @@ before slice 1, 2026-12-20):
   error) are its `SystemExit`, not intercepted.
 - **`--help` of a bootstrap** shows the `cli_help` of each option and its
   pattern, and shows no value of a default (the required params are found by
-  evaluating them, so a missing `git config` is an error here too): how a
-  default is derived is written by the author in `cli_help`.
+  evaluating them, so a missing `git config` is an error here too). A
+  derived default shows where it comes from, ` (default: git config
+  user.name)`, or ` (default: derived)` for a function that does not say; a
+  param that is required because its default cannot be derived here shows
+  why, ` (required: git config user.name is not set)`.
 - **Verbosity** is the level of the logging of the tool, a global option
   before the command: WARNING by default, `-v` or `--verbosity=1` is INFO,
   `-vv` or `--verbosity=2` is DEBUG (`--verbosity=0` is the default; more
@@ -434,9 +437,9 @@ this is the place of `register`.
 `bootstrap build <reference> --help` shows the params of that bootstrap:
 the usage with the options of `build` and the params of the target, its
 description, the required params marked, the optional ones in brackets
-with the `cli_help` of each (it says how a default is derived: "from name",
-"from git config", "installed `ingots`, the next minor"; the value of a
-default is not shown), and the number of files as `N files`. The data is that of
+with the `cli_help` of each and, for a derived default, where it comes from
+or why the param is required here (the value of a default is not shown), and
+the number of files as `N files`. The data is that of
 `plan.describe`, the same as `describe --output json` gives later.
 `bootstrap build --help` without a reference shows the static part and the
 line "params depend on the bootstrap: `bootstrap build <bootstrap> --help`".
@@ -549,26 +552,35 @@ files (the conflicts that `build` would find) -> one line per bootstrap
 
 ```json
 {"id": "ingots/entity", "description": "...",
- "required": [{"name": "name", "pattern": "[a-z]+", "cli_help": "kebab or snake case"}],
- "optional": [{"name": "description", "pattern": "", "cli_help": "one line", "default": ""}],
+ "required": [{"name": "author", "pattern": "", "cli_help": "who writes",
+               "reason": "git config user.name is not set"}],
+ "optional": [{"name": "description", "pattern": "", "cli_help": "one line",
+               "default": "", "default_from": null}],
  "files": ["@PYTHON_NAME@.py"]}
 ```
 
 `default` is the string of a plain default and `null` for one derived by a
-function: its value is not shown, the `cli_help` of the param says how it is
-derived. The params and the files are those of `plan.describe`, in its order,
+function: its value is not shown, `default_from` says where it comes from
+(`"git config user.name"`, `"the installed version of ingots"`, or
+`"derived"` for a function that does not say) and is `null` for a plain
+default. `reason` of a required param is why it has no value on this machine
+(`git config user.name is not set`), `null` for a param with no default at
+all. The params and the files are those of `plan.describe`, in its order,
 and that runs the functions to tell `required` from `optional` (the same as
 `build --help`), so the output is true for this machine: `author` is
-required where there is no git config.
+required where there is no git config. The error of a build that lacks such
+a param names the reason too: `required and not given: author (git config
+user.name is not set)`.
 
 Text form (`--output text`, the default): the id, the description as written
 but stripped at its end (an empty one gives no line), then the sections
 `required:`, `optional:` and `files:` that are not empty, each after a blank
 line. A param is `  --kebab-name  <text>`, the names padded to the longest of
 its section; the text is the `cli_help`, ` (pattern: <pattern>)` if it has one
-and, in `optional:`, ` (default: <repr>)` for a plain default (`''`, `'x'`,
-`"it's"`: one line whatever the value), the parts that are not empty joined by
-one space; with no text at all it is the bare name, no trailing spaces. A file
+and one note: in `required:` with a reason ` (required: <reason>)`, in
+`optional:` ` (default: <repr>)` for a plain default (`''`, `'x'`,
+`"it's"`: one line whatever the value) or ` (default: <default_from>)` for a
+derived one, as it is; the parts that are not empty joined by one space; with no text at all it is the bare name, no trailing spaces. A file
 is its path indented by two spaces, as a param is. JSON
 keeps the description whole and its keys in the order of the example.
 

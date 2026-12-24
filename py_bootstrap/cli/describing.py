@@ -41,12 +41,14 @@ def format_description(
     `optional:` and `files:` that are not empty, each after a blank line.
     A param is a line `  --kebab-name  <text>`, the names padded to the
     longest of the section, two spaces before the text; the text is the
-    `cli_help`, ` (pattern: <pattern>)` if it has a pattern and, in
+    `cli_help`, ` (pattern: <pattern>)` if it has a pattern and then one
+    note: in `required:` with a `reason`, ` (required: <reason>)`; in
     `optional:` with a plain default, ` (default: <repr of the value>)`
-    (`''`, `'x'`, `"it's"`); the parts that are not empty are joined by one
-    space, and a param with no text at all is the bare name with no trailing
-    spaces. A derived default shows nothing, its `cli_help` says how. A file
-    is a line with its path, indented by two spaces as a param is.
+    (`''`, `'x'`, `"it's"`), with a derived one that has a `default_from`,
+    ` (default: <default_from>)`, as it is, with no quotes. The parts that
+    are not empty are joined by one space, and a param with no text at all
+    is the bare name with no trailing spaces. A file is a line with its
+    path, indented by two spaces as a param is.
     """
     if output == "json":
         return json.dumps(data, indent=2, ensure_ascii=False)
@@ -70,8 +72,12 @@ def _param_lines(entries: list[dict[str, Any]]) -> list[str]:
     lines = []
     for name, entry in zip(names, entries):
         parts = [get_param_help(entry["cli_help"], entry["pattern"])]
-        if entry.get("default") is not None:
+        if entry.get("reason"):
+            parts.append(f"(required: {entry['reason']})")
+        elif entry.get("default") is not None:
             parts.append(f"(default: {entry['default']!r})")
+        elif entry.get("default_from"):
+            parts.append(f"(default: {entry['default_from']})")
         text = " ".join(part for part in parts if part)
         lines.append(f"  {name:<{width}}  {text}" if text else f"  {name}")
     return lines

@@ -27,6 +27,7 @@ ENTITY_DATA = {
             "name": "name",
             "pattern": "[a-z][a-z0-9]*([-_][a-z0-9]+)*",
             "cli_help": "kebab or snake case",
+            "reason": None,
         }
     ],
     "optional": [],
@@ -62,11 +63,13 @@ class DescribeTestCase(unittest.TestCase):
         data = describe(root)
 
         self.assertEqual(
-            list(data["required"][0]), ["name", "pattern", "cli_help"]
+            list(data["required"][0]),
+            ["name", "pattern", "cli_help", "reason"],
         )
         for entry in data["optional"]:
             self.assertEqual(
-                list(entry), ["name", "pattern", "cli_help", "default"]
+                list(entry),
+                ["name", "pattern", "cli_help", "default", "default_from"],
             )
 
     def test_a_string_reference_is_the_same_as_a_path(self) -> None:
@@ -135,8 +138,18 @@ class DescribeTestCase(unittest.TestCase):
         self.assertEqual(
             data["required"],
             [
-                {"name": "zed", "pattern": "z+", "cli_help": "last"},
-                {"name": "word", "pattern": "", "cli_help": ""},
+                {
+                    "name": "zed",
+                    "pattern": "z+",
+                    "cli_help": "last",
+                    "reason": None,
+                },
+                {
+                    "name": "word",
+                    "pattern": "",
+                    "cli_help": "",
+                    "reason": None,
+                },
             ],
         )
         self.assertEqual(
@@ -147,18 +160,21 @@ class DescribeTestCase(unittest.TestCase):
                     "pattern": "a*",
                     "cli_help": "",
                     "default": "a",
+                    "default_from": None,
                 },
                 {
                     "name": "app",
                     "pattern": "",
                     "cli_help": "empty",
                     "default": "",
+                    "default_from": None,
                 },
                 {
                     "name": "beta",
                     "pattern": "",
                     "cli_help": "the beta",
                     "default": "b",
+                    "default_from": None,
                 },
             ],
         )
@@ -206,6 +222,7 @@ class DescribeTestCase(unittest.TestCase):
                     "pattern": "",
                     "cli_help": "how it is derived",
                     "default": None,
+                    "default_from": "derived",
                 }
             ],
         )
@@ -230,6 +247,7 @@ class DescribeTestCase(unittest.TestCase):
                     "pattern": "",
                     "cli_help": "from git",
                     "default": None,
+                    "default_from": "git config user.name",
                 }
             ],
         )
@@ -249,7 +267,14 @@ class DescribeTestCase(unittest.TestCase):
 
         self.assertEqual(
             data["required"],
-            [{"name": "author", "pattern": "", "cli_help": "from git"}],
+            [
+                {
+                    "name": "author",
+                    "pattern": "",
+                    "cli_help": "from git",
+                    "reason": "git config user.name is not set",
+                }
+            ],
         )
         self.assertEqual(data["optional"], [])
 

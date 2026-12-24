@@ -43,12 +43,13 @@ def get_option_name(name: str) -> str:
     return "--" + name.replace("_", "-")
 
 
-def get_param_help(cli_help: str, pattern: str) -> str:
-    """The help of a param: its `cli_help` and ` (pattern: <pattern>)`, the
-    parts that are empty dropped, joined by one space."""
+def get_param_help(cli_help: str, pattern: str, note: str = "") -> str:
+    """The help of a param: its `cli_help`, ` (pattern: <pattern>)` and the
+    `note` (where a default comes from, why it is required), the parts that
+    are empty dropped, joined by one space."""
     return " ".join(
         part
-        for part in (cli_help, f"(pattern: {pattern})" if pattern else "")
+        for part in (cli_help, f"(pattern: {pattern})" if pattern else "", note)
         if part
     )
 

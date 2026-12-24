@@ -66,6 +66,15 @@ class Param:
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = name
 
+    @property
+    def default_from(self) -> str | None:
+        """Where a derived default comes from, for `describe` and `--help`:
+        `None` for a constant or no default; for a function the `source` it
+        carries (`git_config` and `pin` do), else `"derived"`."""
+        if not callable(self.default):
+            return None
+        return cast(str, getattr(self.default, "source", "derived"))
+
     @overload
     def __get__(self, instance: None, owner: type) -> Param: ...
 
@@ -143,6 +152,11 @@ class Params:
     missing: list[str]
     """Silent mode: the params that must be given, in the order met."""
 
+    reasons: dict[str, str]
+    """Silent mode: why a param of `missing` has no value, when its default
+    said so (`git config user.name is not set`); a required param with no
+    default has no entry."""
+
     def __init__(
         self, given: Mapping[str, str] | None = None, *, silent: bool = False
     ) -> None:
@@ -160,6 +174,7 @@ class Params:
         self._busy: set[str] = set()
         self.accessed = set()
         self.missing = []
+        self.reasons = {}
 
     @classmethod
     def declared(cls) -> dict[str, Param | computed]:
@@ -198,6 +213,9 @@ class Params:
             root = miss.name or attr.name
             if root not in self.missing:
                 self.missing.append(root)
+            cause = miss.__cause__
+            if isinstance(cause, MissingValueError) and cause.args:
+                self.reasons.setdefault(root, str(cause.args[0]))
             return UNDEFINED
 
     def _derive(self, attr: Param | computed) -> str:
@@ -275,9 +293,22 @@ def check_value(param: Param, value: str) -> str:
     return value
 
 
+class _Derivation:
+    """A default function that says where its value comes from: `source`,
+    a short phrase for `describe` and `--help`."""
+
+    def __init__(self, source: str, get: Callable[[Params], str]) -> None:
+        self.source = source
+        self._get = get
+
+    def __call__(self, params: Params) -> str:
+        return self._get(params)
+
+
 def git_config(key: str) -> Callable[[Params], str]:
     """A default read from `git config KEY` of the current directory; none
     set, or no `git`: `MissingValueError` (`UNDEFINED` in a silent `Params`).
+    Its `source` is `git config KEY`.
     """
 
     def get(params: Params) -> str:
@@ -295,7 +326,7 @@ def git_config(key: str) -> Callable[[Params], str]:
             raise MissingValueError(f"git config {key} is not set")
         return value
 
-    return get
+    return _Derivation(f"git config {key}", get)
 
 
 def pin(
@@ -308,6 +339,7 @@ def pin(
     pre-release or a local part is cut off; a version that is no release
     raises `MissingValueError`, so does a distribution that is not
     installed; the message says which. `version` is the lookup, for tests.
+    Its `source` is `the installed version of DIST`.
     """
 
     def get(_: Params) -> str:
@@ -326,7 +358,7 @@ def pin(
         major, minor, patch = (int(part) for part in found.groups())
         return f">={major}.{minor}.{patch},<{major}.{minor + 1}"
 
-    return get
+    return _Derivation(f"the installed version of {dist}", get)
 
 
 def _words(name: str) -> list[str]:

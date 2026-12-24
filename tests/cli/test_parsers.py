@@ -298,6 +298,37 @@ class BuildTargetParserTestCase(unittest.TestCase):
         self.assertNotIn("Ann Lee", out.getvalue())
         self.assertNotIn("ann@example.com", out.getvalue())
 
+    def help_of_author(self) -> str:
+        self.enterContext(mock.patch.dict(os.environ, {"COLUMNS": "400"}))
+        reference = str(FIXTURES / "author")
+        out = io.StringIO()
+
+        with contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit):
+                build_target_parser(reference).parse_args(
+                    ["build", reference, "--help"]
+                )
+
+        return out.getvalue()
+
+    def test_the_help_shows_where_a_derived_default_comes_from(self) -> None:
+        isolate_git(self, GIT)
+
+        text = self.help_of_author()
+
+        self.assertIn("(default: git config user.name)", text)
+        self.assertIn("(default: git config user.email)", text)
+
+    def test_the_help_says_why_a_param_is_required(self) -> None:
+        isolate_git(self, None)
+
+        text = self.help_of_author()
+
+        self.assertIn("(required: git config user.name is not set)", text)
+        self.assertIn("(required: git config user.email is not set)", text)
+        usage = text.split("\n\n")[0]
+        self.assertRegex(usage, r"(?<!\[)--author AUTHOR")
+
     def test_the_help_needs_no_git_config(self) -> None:
         isolate_git(self, None)
         reference = str(FIXTURES / "author")
