@@ -2,6 +2,10 @@
 
 <!-- towncrier release notes start -->
 
+## [0.14.0] - 2026-12-25
+### Added
+- Added `deprecated="<reason>"` to `Param(...)` and `@computed(deprecated=...)`: a value kept for the includers of a bootstrap. `test` no longer reports it as unused, a build whose files name it logs a warning (`Plan.warnings`), and `describe` and `--help` mark it (the key `"deprecated"` of each entry of `describe`).
+
 ## [0.13.0] - 2026-12-24
 ### Added
 - A descriptor may hold `EXCLUDE`, a list of paths and globs of its files that a build does not take (the README of the bootstrap itself, for one). A file left out is not rendered, not described and not written; `export` still copies it, and `bootstrap test` reports a pattern that matches no file.
