@@ -78,9 +78,10 @@ all, so rename in three steps:
 
 The old value is read, derived and checked as before. A deprecated value is
 not reported as unused by `test`, and a build whose files name it logs a
-warning (`@PACKAGE@ is deprecated: use @MODULE@`); `describe` and `--help` mark it. Nothing fails because of it, and
-the tool never forces the end: remove the old name when the community of the
-bootstrap is ready, and say so in the release notes.
+warning (`@PACKAGE@ is deprecated: use @MODULE@`); `describe` and `--help`
+mark it. Nothing fails because of it, and the tool never forces the end:
+remove the old name when the community of the bootstrap is ready, and say so
+in the release notes.
 
 ## Params of a domain
 

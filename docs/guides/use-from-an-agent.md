@@ -64,13 +64,14 @@ file is found here, not half way.
 $ bootstrap build --dest=demo examples/hello --name demo
 ```
 
-If a file of the build names a deprecated value, `build` logs a
+After the files are written `build` prints the `next steps:` of the
+bootstrap, if it has any: what is left for you to do, read it. If a file of
+the build names a deprecated value, `build` logs
 `WARNING: @OLD@ is deprecated: <reason>` on stderr for each (not on stdout);
-it never fails on it. After the files are written `build` prints the `next steps:` of the
-bootstrap, if it has any: what is left for you to do, read it. An existing
-file is an error; add `--force` to overwrite or `--skip-existing` to keep
-it. Params are options after the bootstrap, so
-`bootstrap build examples/hello --help` shows them for that bootstrap.
+it never fails on it. An existing file is an error; add `--force` to
+overwrite or `--skip-existing` to keep it. Params are options after the
+bootstrap, so `bootstrap build examples/hello --help` shows them for that
+bootstrap.
 
 ## Read the result by the exit code
 

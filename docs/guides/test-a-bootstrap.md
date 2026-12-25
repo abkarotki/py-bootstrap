@@ -17,9 +17,8 @@ The contract that is checked:
 - the descriptor is valid and the includes load;
 - every placeholder of a file or a path is declared in the composed `Params`,
   and every param of the bootstrap's own class is used by some file, except
-  one marked `deprecated=` (an
-  include is diagnosed on its own, against the composed class of the
-  bootstrap checked);
+  one marked `deprecated=` (an include is diagnosed on its own, against the
+  composed class of the bootstrap checked);
 - every default matches its pattern (a default function is run);
 - every pattern of `EXCLUDE` matches a file, so a typo does not put the
   README of the bootstrap into the result;
