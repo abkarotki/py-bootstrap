@@ -24,7 +24,7 @@ Development and release tasks run through `make`; `make` on its own lists everyt
 | `check` | every check CI runs: `lint` + `coverage` + `wheel-test` + `doc` + `cl-check` |
 | `lint` | `black --check`, `isort --check`, `flake8`, `mypy` |
 | `test` | the suite on the working tree (quick; `check` runs it under `coverage`) |
-| `coverage` | the suite under coverage; fails below 95% |
+| `coverage` | the suite under coverage; fails below 99% |
 | `wheel-test` | the suite on the built wheel, outside the checkout, once per interpreter in `PYTHONS` |
 | `format` | reformat with `isort` + `black` |
 | `doc` / `doc-serve` | build this documentation, warnings are errors / and serve it |

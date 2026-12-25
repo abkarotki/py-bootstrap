@@ -110,7 +110,7 @@ exclude_lines = [
     "if t.TYPE_CHECKING:",
     "if __name__ == .__main__.:",
 ]
-fail_under = 95
+fail_under = 99
 omit = ["tests/*"]
 
 [tool.towncrier]

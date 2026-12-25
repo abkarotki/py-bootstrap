@@ -34,7 +34,7 @@ test:  ## unittest on the working tree (quick; `check` runs it under `coverage`)
 	uv run python -m unittest discover -s tests -t .
 
 .PHONY: coverage
-coverage:  ## unittest on the working tree under coverage; fails below 95%
+coverage:  ## unittest on the working tree under coverage; fails below 99%
 	uv run coverage run -m unittest discover -s tests -t .
 	uv run coverage report
 

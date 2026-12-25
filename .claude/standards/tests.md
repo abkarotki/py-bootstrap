@@ -28,4 +28,4 @@ How the tests of py-bootstrap are written, beyond `~/.claude/standards/`
   removes it (`addCleanup`), whatever the outcome; none is left behind.
 - Building the root parser loads no plugin; a test asserts it
   (`build_parser()` with `entry_points` patched to fail).
-- Coverage stays at or above 95%.
+- Coverage stays at or above 99%.

@@ -28,7 +28,7 @@ environments and interpreters (`.python-version` is 3.13).
 make check         # what CI runs: lint, coverage, wheel-test, doc, cl-check
 make lint          # black --check, isort --check, flake8, mypy
 make test          # unittest on the working tree (quick; not in check)
-make coverage      # the same under coverage; fails below 95%
+make coverage      # the same under coverage; fails below 99%
 make wheel-test    # unittest on the built wheel, PYTHONS="3.13 3.14 3.15"
 make format        # isort, black
 make doc           # apidoc, then Sphinx; warnings are errors
