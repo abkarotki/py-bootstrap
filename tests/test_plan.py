@@ -1,10 +1,12 @@
 import dataclasses
+import logging
 import os
 import unittest
 from pathlib import Path
 
 from py_bootstrap import errors
 from py_bootstrap.bootstrap import Bootstrap
+from py_bootstrap.discovery import load
 from py_bootstrap.params import (
     NameParams,
     Param,
@@ -24,12 +26,14 @@ from py_bootstrap.plan import (
     make_plan,
 )
 from tests.helpers import (
+    FIXTURES,
     TstAuthor,
     TstDescription,
     TstPython,
     chdir,
     isolate_git,
     make_tmp,
+    purge_path_modules,
     write_files,
 )
 
@@ -1319,3 +1323,304 @@ class AbsoluteValueTestCase(unittest.TestCase):
 
         with self.assertRaises(errors.DestinationError):
             make_plan(bootstrap, dest, {"where": str(dest / "sub")})
+
+
+class DeprecatedDiagnoseTestCase(unittest.TestCase):
+    def test_a_deprecated_param_that_no_file_reads_is_not_unused(self) -> None:
+        class P(NameParams):
+            old = Param("x", deprecated="use @NEW@")
+
+        bootstrap = make_bootstrap(self, {"a.txt.tmpl": "@NAME@"}, params=P)
+
+        self.assertEqual(diagnose(bootstrap).unused_own, ())
+
+    def test_a_deprecated_computed_that_no_file_reads_is_not_unused(
+        self,
+    ) -> None:
+        class P(NameParams):
+            @computed(deprecated="use @NEW@")
+            def old(self) -> str:
+                return self.name
+
+        bootstrap = make_bootstrap(self, {"a.txt.tmpl": "@NAME@"}, params=P)
+
+        self.assertEqual(diagnose(bootstrap).unused_own, ())
+
+    def test_an_unmarked_unused_value_is_listed_beside_a_deprecated_one(
+        self,
+    ) -> None:
+        class P(NameParams):
+            old = Param("x", deprecated="use @NEW@")
+            dead = Param("y")
+
+            @computed
+            def dead_too(self) -> str:
+                return "v"
+
+        bootstrap = make_bootstrap(self, {"a.txt.tmpl": "@NAME@"}, params=P)
+
+        self.assertEqual(diagnose(bootstrap).unused_own, ("dead", "dead_too"))
+
+    def test_a_value_read_only_by_a_deprecated_unused_one_is_unused(
+        self,
+    ) -> None:
+        class P(NameParams):
+            base = Param("x")
+
+            @computed(deprecated="use @NEW@")
+            def old(self) -> str:
+                return self.base * 2
+
+        bootstrap = make_bootstrap(self, {"a.txt.tmpl": "@NAME@"}, params=P)
+
+        self.assertEqual(diagnose(bootstrap).unused_own, ("base",))
+
+    def test_a_deprecated_value_that_a_file_reads_is_used(self) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+
+        bootstrap = make_bootstrap(self, {"a.txt.tmpl": "@OLD@"}, params=P)
+
+        diagnosis = diagnose(bootstrap)
+
+        self.assertEqual((diagnosis.unknown, diagnosis.unused_own), ((), ()))
+
+
+class DeprecatedPlanTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dest = make_tmp(self) / "out"
+
+    def plan(
+        self,
+        files: dict[str, str | bytes],
+        params: type[Params],
+        given: dict[str, str] | None = None,
+    ) -> Plan:
+        bootstrap = make_bootstrap(self, files, params=params)
+        return make_plan(bootstrap, self.dest, given or {})
+
+    def test_a_plan_with_no_deprecated_value_has_no_warnings(self) -> None:
+        plan = make_plan(
+            make_bootstrap(self, {"a.txt.tmpl": "@NAME@"}),
+            self.dest,
+            {"name": "n"},
+        )
+
+        self.assertEqual(plan.warnings, ())
+        self.assertEqual(Plan(self.dest, ()).warnings, ())
+
+    def test_a_deprecated_param_named_in_a_template_is_one_warning(
+        self,
+    ) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+
+        plan = self.plan({"a.txt.tmpl": "@OLD@"}, P)
+
+        self.assertEqual(plan.warnings, ("@OLD@ is deprecated: use @NEW@",))
+        self.assertIsInstance(plan.warnings, tuple)
+
+    def test_a_deprecated_computed_named_in_a_template_is_one_warning(
+        self,
+    ) -> None:
+        class P(Params):
+            @computed(deprecated="use @NEW@")
+            def old_name(self) -> str:
+                return "v"
+
+        plan = self.plan({"a.txt.tmpl": "@OLD_NAME@"}, P)
+
+        self.assertEqual(
+            plan.warnings, ("@OLD_NAME@ is deprecated: use @NEW@",)
+        )
+
+    def test_a_name_in_a_path_warns(self) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+
+        plan = self.plan({"@OLD@/a.txt": "a"}, P)
+
+        self.assertEqual(plan.warnings, ("@OLD@ is deprecated: use @NEW@",))
+
+    def test_a_name_in_the_next_steps_warns(self) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+
+        bootstrap = dataclasses.replace(
+            make_bootstrap(self, {"a.txt": "a"}, params=P),
+            next_steps="Wire @OLD@.",
+        )
+
+        plan = make_plan(bootstrap, self.dest, {})
+
+        self.assertEqual(plan.warnings, ("@OLD@ is deprecated: use @NEW@",))
+
+    def test_many_uses_are_one_warning(self) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+
+        bootstrap = dataclasses.replace(
+            make_bootstrap(
+                self,
+                {
+                    "@OLD@.txt": "a",
+                    "a.txt.tmpl": "@OLD@ @OLD@",
+                    "b.txt.tmpl": "@OLD@",
+                },
+                params=P,
+            ),
+            next_steps="Wire @OLD@.",
+        )
+
+        plan = make_plan(bootstrap, self.dest, {})
+
+        self.assertEqual(plan.warnings, ("@OLD@ is deprecated: use @NEW@",))
+
+    def test_the_warnings_are_sorted_by_the_attribute_name(self) -> None:
+        class P(Params):
+            zeta = Param("z", deprecated="use @A@")
+            alpha = Param("a", deprecated="use @B@")
+
+            @computed(deprecated="use @C@")
+            def mid(self) -> str:
+                return "m"
+
+        plan = self.plan({"a.txt.tmpl": "@ZETA@ @MID@ @ALPHA@"}, P)
+
+        self.assertEqual(
+            plan.warnings,
+            (
+                "@ALPHA@ is deprecated: use @B@",
+                "@MID@ is deprecated: use @C@",
+                "@ZETA@ is deprecated: use @A@",
+            ),
+        )
+
+    def test_a_deprecated_value_that_nothing_names_gives_no_warning(
+        self,
+    ) -> None:
+        class P(NameParams):
+            old = Param("x", deprecated="use @NEW@")
+
+            @computed(deprecated="use @NEW@")
+            def old_too(self) -> str:
+                return "v"
+
+        plan = self.plan({"a.txt.tmpl": "@NAME@"}, P, {"name": "n"})
+
+        self.assertEqual(plan.warnings, ())
+
+    def test_a_value_read_only_by_a_default_or_a_computed_gives_no_warning(
+        self,
+    ) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+
+            @computed(deprecated="use @NEW@")
+            def old_too(self) -> str:
+                return "v"
+
+            by_default = Param(lambda params: params.old + "!")
+
+            @computed
+            def by_computed(self) -> str:
+                return self.old_too + "!"
+
+        plan = self.plan({"a.txt.tmpl": "@BY_DEFAULT@ @BY_COMPUTED@"}, P)
+
+        self.assertEqual(plan.warnings, ())
+        self.assertEqual(contents(plan), {"a.txt": b"x! v!"})
+
+    def test_a_given_deprecated_value_warns_and_is_used(self) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+
+        plan = self.plan({"a.txt.tmpl": "@OLD@"}, P, {"old": "given"})
+
+        self.assertEqual(plan.warnings, ("@OLD@ is deprecated: use @NEW@",))
+        self.assertEqual(contents(plan), {"a.txt": b"given"})
+
+    def test_the_build_is_not_changed_by_the_marker(self) -> None:
+        class Marked(Params):
+            old = Param("x", pattern="[a-z]+", deprecated="use @NEW@")
+
+        class Plain(Params):
+            old = Param("x", pattern="[a-z]+")
+
+        files: dict[str, str | bytes] = {"a.txt.tmpl": "@OLD@"}
+
+        marked = self.plan(files, Marked, {"old": "abc"})
+        plain = self.plan(files, Plain, {"old": "abc"})
+
+        self.assertEqual(contents(marked), contents(plain))
+        with self.assertRaises(errors.InvalidParamError):
+            self.plan(files, Marked, {"old": "ABC"})
+
+    def test_a_deprecated_value_of_an_include_named_by_the_includer_warns(
+        self,
+    ) -> None:
+        purge_path_modules(self)
+        bootstrap = load(FIXTURES / "deprecated_includer")
+
+        plan = make_plan(bootstrap, self.dest, {})
+
+        self.assertEqual(plan.warnings, ("@OLD@ is deprecated: use @NEW@",))
+        self.assertEqual(
+            contents(plan), {"new.txt": b"fresh\n", "old.txt": b"legacy\n"}
+        )
+
+    def test_a_deprecated_value_of_an_include_that_nobody_names_is_quiet(
+        self,
+    ) -> None:
+        purge_path_modules(self)
+        bootstrap = load(FIXTURES / "deprecated_includee")
+
+        plan = make_plan(bootstrap, self.dest, {})
+
+        self.assertEqual(plan.warnings, ())
+
+    def test_a_deprecated_param_that_no_file_names_is_not_an_option(
+        self,
+    ) -> None:
+        class P(NameParams):
+            old = Param("x", deprecated="use @NEW@")
+
+        with self.assertRaises(errors.UnknownParamError) as caught:
+            self.plan({"a.txt.tmpl": "@NAME@"}, P, {"name": "n", "old": "v"})
+
+        self.assertIn("old", str(caught.exception))
+
+    def test_a_deprecated_param_of_an_include_that_nobody_names_is_unknown(
+        self,
+    ) -> None:
+        purge_path_modules(self)
+        bootstrap = load(FIXTURES / "deprecated_includee")
+
+        with self.assertRaises(errors.UnknownParamError):
+            make_plan(bootstrap, self.dest, {"old": "v"})
+
+    def test_each_warning_is_logged_at_warning_level(self) -> None:
+        class P(Params):
+            zeta = Param("z", deprecated="use @A@")
+            alpha = Param("a", deprecated="use @B@")
+
+        with self.assertLogs("py_bootstrap", level="WARNING") as logged:
+            plan = self.plan({"a.txt.tmpl": "@ZETA@ @ALPHA@"}, P)
+
+        warnings = [
+            record
+            for record in logged.records
+            if record.levelno == logging.WARNING
+        ]
+        self.assertEqual(
+            [record.getMessage() for record in warnings], list(plan.warnings)
+        )
+        self.assertEqual(len(plan.warnings), 2)
+
+    def test_a_plan_with_no_warning_logs_none(self) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+            fresh = Param("y")
+
+        with self.assertNoLogs("py_bootstrap", level="WARNING"):
+            self.plan({"a.txt.tmpl": "@FRESH@"}, P)

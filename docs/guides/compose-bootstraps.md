@@ -55,6 +55,33 @@ files:
 - The descriptor of an include is not copied. A template and a plain file
   that render to one name (`README.md` and `README.md.tmpl`) clash.
 
+## Renaming a value of an includee
+
+The values of an includee are the API of the bootstraps that include it: an
+includer may name `@OLD@` in its own files. Renaming it at once breaks them
+all, so rename in three steps:
+
+1. Add the new name, and make sure a file of the includee reads it (a value
+   that no file reads is reported by `test`).
+2. Keep the old one and mark it with `deprecated=`, naming the replacement:
+
+   ```python
+   class Params(NameParams):
+       module = Param(cli_help="the module")  # the new name
+       package = Param(
+           lambda p: p.module, deprecated="use @MODULE@"
+       )  # the old one
+   ```
+
+   `@computed(deprecated="use @MODULE@")` does the same for a derived value.
+3. Release the includee, then the includers, at their pace.
+
+The old value is read, derived and checked as before. A deprecated value is
+not reported as unused by `test`, and a build whose files name it logs a
+warning (`@PACKAGE@ is deprecated: use @MODULE@`); `describe` and `--help` mark it. Nothing fails because of it, and
+the tool never forces the end: remove the old name when the community of the
+bootstrap is ready, and say so in the release notes.
+
 ## Params of a domain
 
 The module that the entry point of the domain names may hold a `Params` class

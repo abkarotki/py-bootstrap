@@ -159,6 +159,42 @@ class NameParams(Params):
   agent sees the limit before it writes the line. The `name` is checked
   before it is used in a path: `../../etc` is refused.
 - A default may read other params; a cycle is an error.
+- **Deprecated.** `Param(..., deprecated="use @NEW@")` and
+  `@computed(deprecated="use @NEW@")` (a `@computed` stays valid with no
+  call) mark a value kept for the includers: the values of an includee are
+  the API of the bootstraps that include it, and a rename needs a release
+  where both names live. The reason is a non-empty `str` that names the replacement: it is what the
+  author of an includer reads. Anything else is a `BootstrapError` naming
+  the attribute, raised when the class body is built (`__set_name__` of a
+  `Param`, the decoration of a `@computed`), which a load reports as a
+  broken bootstrap. `@computed` is bare or called with `deprecated=`; a
+  call with nothing is a `TypeError`. There is no removal version: when a
+  name goes is the business of the release notes and of the maintainers.
+  The marker changes three things and nothing else (the value is read,
+  derived and checked as any other):
+  - `diagnose` does not report it as declared and unused (see Diagnose);
+    a value that only a deprecated one reads is still unused, if unmarked;
+  - a build whose files (paths, templates, `NEXT_STEPS`) **name** it as a
+    placeholder gets one warning for it: `@NAME@ is deprecated: <reason>`
+    (the name upper-case as written), in `Plan.warnings`, sorted by the
+    attribute name. Only the placeholders count, not what a default or a
+    `@computed` reads: the includee's own values may read an old one
+    without warning its own build, and a default that did not run warns
+    of nothing. `make_plan` also writes each to the logger of the package
+    at WARNING (`get_logger().warning`), so it shows wherever a plan is
+    made: `bootstrap build` (stderr, `WARNING: ...`), `bootstrap test`,
+    `check` and the contract test of a domain, none of which fail on it.
+    The log is the one channel: `build` prints nothing of its own on
+    stdout for them. A deprecated name may live as long as its users need
+    it: nothing in the tool ends it;
+  - `describe` and `--help` (of `build` and of `test`) mark a deprecated
+    `Param`, with ` (deprecated: <reason>)` after the other notes of its
+    help line (a `@computed` is not an option and is in neither); `describe`
+    gives `"deprecated": null` or the reason, the last key of each entry,
+    and the text line ends with `(deprecated: <reason>)` after its other
+    note.
+  A deprecated `Param` that no file reads is not an option, as any
+  unused `Param`: giving it is `UnknownParamError`.
 - `Params` has two modes. **Strict** (the build): a value that cannot be
   derived raises. **Silent** (`describe`, `diagnose`): it is `UNDEFINED`, a
   `str` that lets a `@computed` go on, its root param is noted as
@@ -198,7 +234,10 @@ class declares with what the files use:
 - **used and not declared**: always an error; it is a typo (`@CLASS_NAEM@`);
   `describe` fails on it as well;
 - **declared in the bootstrap's own `Params` class and not used**, directly
-  or through a `@computed`: an error;
+  or through a `@computed`: an error, unless it is marked `deprecated`
+  (it is kept for the includers, so that no file of this bootstrap
+  reads it is expected); an unmarked one stays an error, so a dead
+  value is still caught;
 - **inherited and not used**: allowed. `entity` has `NameParams` and never
   uses `title`.
 
@@ -601,6 +640,10 @@ files (the conflicts that `build` would find) -> one line per bootstrap
  "next_steps": ["Wire @NAME@ into the unit."]}
 ```
 
+Every entry of `required` and `optional` ends with `"deprecated"`: `null`,
+or the reason of a deprecated `Param`. In the text form the line of the
+param ends with `(deprecated: <reason>)`, after its other note.
+
 `next_steps` is the text of `NEXT_STEPS` of the bootstrap and of each
 include that has one, as written (stripped, the placeholders in it), `[]`
 for none.
@@ -795,8 +838,11 @@ class Param:                       # a descriptor: an option
     default: str | Callable[[Params], str] | None   # None: required
     pattern: str
     cli_help: str
+    deprecated: str | None         # the reason; None: not deprecated
 
-def computed(func) -> ...          # a descriptor: a derived value
+class computed:                    # a descriptor: a derived value
+    deprecated: str | None
+    def __new__(cls, func=None, *, deprecated=None): ...  # deprecated= alone: the decorator
 
 class Params:                      # the base of every Params class
     def __init__(self, given: Mapping[str, str] = ...): ...

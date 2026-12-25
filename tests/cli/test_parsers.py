@@ -22,6 +22,7 @@ from tests.helpers import (
     make_tmp,
     purge_path_modules,
     use_domains,
+    write_bootstrap,
     write_files,
 )
 
@@ -340,6 +341,40 @@ class BuildTargetParserTestCase(unittest.TestCase):
                 )
 
         self.assertEqual(caught.exception.code, 0)
+
+    def test_the_help_marks_a_deprecated_param_after_its_other_notes(
+        self,
+    ) -> None:
+        self.enterContext(mock.patch.dict(os.environ, {"COLUMNS": "400"}))
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@OLD@ @FRESH@ @DER@"},
+            "old = Param('x', pattern='[a-z]+', cli_help='was it',"
+            " deprecated='use --fresh')\n"
+            "fresh = Param('y', cli_help='is it')\n"
+            "der = Param(lambda p: 'd', cli_help='how',"
+            " deprecated='use --fresh')",
+        )
+        out = io.StringIO()
+
+        with contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit):
+                build_target_parser(str(root)).parse_args(
+                    ["build", str(root), "--help"]
+                )
+
+        lines = {
+            line.split()[0]: line
+            for line in out.getvalue().splitlines()
+            if line.strip().startswith(("--old ", "--fresh ", "--der "))
+        }
+        self.assertIn(
+            "was it (pattern: [a-z]+) (deprecated: use --fresh)", lines["--old"]
+        )
+        self.assertNotIn("deprecated", lines["--fresh"])
+        self.assertIn(
+            "how (default: derived) (deprecated: use --fresh)", lines["--der"]
+        )
 
     def test_a_bootstrap_of_a_domain(self) -> None:
         use_domains(self, [("good", "tstdom_good")])

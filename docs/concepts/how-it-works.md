@@ -28,7 +28,8 @@ file is read. An attribute is a `Param` (an option of the CLI and a keyword of
 `build`, with a default, a pattern and a help line) or a `@computed` value
 derived from the others. Everything that a placeholder can name is declared
 there: an undeclared placeholder is an error of the bootstrap, found by `test`
-and by every `build`, and a param that no file uses is found by `test`.
+and by every `build`, and a param that no file uses is found by `test` (a value marked
+`deprecated=` is exempt: it is kept for the includers).
 
 ## Composition
 

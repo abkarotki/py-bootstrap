@@ -26,7 +26,7 @@ $ bootstrap describe --output json examples/hello
   "id": "examples/hello",
   "description": "A cheat sheet of the bootstrap commands, a page per command",
   "required": [
-    {"name": "name", "pattern": "[a-z][a-z0-9]*([-_][a-z0-9]+)*", "cli_help": "kebab or snake case", "reason": null}
+    {"name": "name", "pattern": "[a-z][a-z0-9]*([-_][a-z0-9]+)*", "cli_help": "kebab or snake case", "reason": null, "deprecated": null}
   ],
   "optional": [],
   "files": ["README.md", "commands/build.md", "..."],
@@ -39,7 +39,10 @@ match; `reason` says why a param is required here when its default could not
 be derived (`"git config user.name is not set"`), else it is `null`.
 `optional` carry a `default` (`null` when it is derived by a function) and
 `default_from`, where a derived default comes from (`"git config
-user.name"`, or `"derived"`; `null` for a plain default). `files` are the paths as the bootstrap holds them, with the
+user.name"`, or `"derived"`; `null` for a plain default). `deprecated` is
+the last key of each entry: `null`, or the reason the author gave for a value
+kept for the includers (`"use @NEW@"`); it still works, prefer what the reason
+names. `files` are the paths as the bootstrap holds them, with the
 placeholders in them (`@PYTHON_NAME@/mod.py`); the rendered paths come from
 the next step. `next_steps` are the texts the author is told after a build
 (`NEXT_STEPS` of the bootstrap and of its includes), as written.
@@ -61,7 +64,9 @@ file is found here, not half way.
 $ bootstrap build --dest=demo examples/hello --name demo
 ```
 
-After the files are written `build` prints the `next steps:` of the
+If a file of the build names a deprecated value, `build` logs a
+`WARNING: @OLD@ is deprecated: <reason>` on stderr for each (not on stdout);
+it never fails on it. After the files are written `build` prints the `next steps:` of the
 bootstrap, if it has any: what is left for you to do, read it. An existing
 file is an error; add `--force` to overwrite or `--skip-existing` to keep
 it. Params are options after the bootstrap, so

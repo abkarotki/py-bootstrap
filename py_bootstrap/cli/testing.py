@@ -57,9 +57,11 @@ def prepare_cli_parser(
             type=partial(regexp_validator, param.pattern),
             required=required,
             default=None,
-            help=get_param_help(param.cli_help, param.pattern).replace(
-                "%", "%%"
-            ),
+            help=get_param_help(
+                param.cli_help,
+                param.pattern,
+                deprecated=param.deprecated,
+            ).replace("%", "%%"),
         )
 
 

@@ -73,7 +73,8 @@ class Diagnosis:
 
     unused_own: tuple[str, ...]
     """Declared in the own `Params` class of this bootstrap and used by
-    none of its files (its own and those it includes). An include is
+    none of its files (its own and those it includes); a value marked
+    `deprecated` is kept for the includers and is left out. An include is
     diagnosed by its own call."""
 
 
@@ -97,7 +98,7 @@ def diagnose(bootstrap: Bootstrap) -> Diagnosis:
     own = {
         name
         for name, attr in vars(bootstrap.params).items()
-        if isinstance(attr, (Param, computed))
+        if isinstance(attr, (Param, computed)) and attr.deprecated is None
     }
     return Diagnosis(
         tuple(sorted(used - declared)),
@@ -140,6 +141,11 @@ class Plan:
     """The texts of `NEXT_STEPS` rendered with the params of the build, in
     the order of the build (the bootstrap, then its includes); none is
     empty. What is left to the author: `build` prints them after a write."""
+
+    warnings: tuple[str, ...] = ()
+    """`@NAME@ is deprecated: <reason>` for each deprecated value that a
+    path, a template or a `NEXT_STEPS` of the build names, sorted by the
+    attribute name. `make_plan` also logs each at WARNING."""
 
 
 def find_conflicts(plan: Plan) -> tuple[Path, ...]:
@@ -245,7 +251,28 @@ def make_plan(
         mode = 0o755 if executable else 0o644
         files.append(PlannedFile(out, content, mode))
     texts = (render(text, values, where).strip() for where, text in steps)
-    return Plan(dest, tuple(files), tuple(text for text in texts if text))
+    warnings = _deprecation_warnings(cls, items, steps)
+    for warning in warnings:
+        get_logger().warning(warning)
+    return Plan(
+        dest,
+        tuple(files),
+        tuple(text for text in texts if text),
+        warnings,
+    )
+
+
+def _deprecation_warnings(
+    cls: type[Params], items: list[_Item], steps: list[tuple[str, str]]
+) -> tuple[str, ...]:
+    """One warning per deprecated value that a placeholder of the build
+    names (not one that only a default or a `@computed` reads)."""
+    named = {name for _, text in _texts(items, steps) for name in scan(text)}
+    return tuple(
+        f"@{name.upper()}@ is deprecated: {attr.deprecated}"
+        for name, attr in sorted(cls.declared().items())
+        if attr.deprecated is not None and name.upper() in named
+    )
 
 
 @dataclass(frozen=True)
