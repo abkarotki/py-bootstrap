@@ -23,6 +23,7 @@ from tests.helpers import (
     make_pathless_domain,
     make_tmp,
     patch_entry_points,
+    purge_path_modules,
     run,
     use_domains,
     write_bootstrap,
@@ -187,6 +188,121 @@ class MainTestCase(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertTrue(out.endswith("\nnext steps:\n  Wire @NAME@.\n"), out)
+
+    def deprecated_bootstrap(self, header: str = "") -> Path:
+        return write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@OLD@ @NAME@"},
+            "name = Param()\nold = Param('x', deprecated='use @NAME@')\n"
+            "zed = Param('z', deprecated='use @NAME@')",
+            header=header,
+        )
+
+    def test_a_build_logs_the_deprecated_warning_and_prints_no_block(
+        self,
+    ) -> None:
+        root = self.deprecated_bootstrap('NEXT_STEPS = "Wire @NAME@."')
+
+        code, out, err = run(
+            ["build", "--dest", str(self.dest), str(root), "--name", "order"]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual((self.dest / "a.txt").read_text(), "x order")
+        self.assertIn("WARNING: @OLD@ is deprecated: use @NAME@", err)
+        self.assertNotIn("deprecated", out)
+        self.assertEqual(out, "next steps:\n  Wire order.\n")
+
+    def test_a_dry_run_logs_the_warning_and_prints_only_the_paths(self) -> None:
+        root = self.deprecated_bootstrap()
+
+        code, out, err = run(
+            [
+                "build",
+                "--dry-run",
+                "--dest",
+                str(self.dest),
+                str(root),
+                "--name",
+                "order",
+            ]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "a.txt\n")
+        self.assertIn("WARNING: @OLD@ is deprecated: use @NAME@", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_a_deprecated_value_of_an_include_is_logged_not_printed(
+        self,
+    ) -> None:
+        purge_path_modules(self)
+
+        code, out, err = run(
+            [
+                "build",
+                "--dest",
+                str(self.dest),
+                str(FIXTURES / "deprecated_includer"),
+            ]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual((self.dest / "old.txt").read_text(), "legacy\n")
+        self.assertIn("WARNING: @OLD@ is deprecated: use @NEW@", err)
+        self.assertNotIn("deprecated", out)
+
+    def test_a_build_naming_no_deprecated_value_logs_no_warning(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@NAME@"},
+            "name = Param()\nold = Param('x', deprecated='use @NAME@')",
+        )
+
+        code, out, err = run(
+            ["build", "--dest", str(self.dest), str(root), "--name", "order"]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(out, "")
+        self.assertNotIn("deprecated", err)
+
+    def test_an_unused_deprecated_param_cannot_be_given(self) -> None:
+        root = self.deprecated_bootstrap()
+
+        code, out, err = run_exit(
+            [
+                "build",
+                "--dest",
+                str(self.dest),
+                str(root),
+                "--name",
+                "order",
+                "--zed",
+                "v",
+            ]
+        )
+
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertIn("--zed", err)
+        self.assertFalse(self.dest.exists())
+
+    def test_describe_marks_a_deprecated_param_in_json_and_text(self) -> None:
+        root = self.deprecated_bootstrap()
+
+        _, as_json, _ = run(["describe", "--output", "json", str(root)])
+        _, as_text, _ = run(["describe", str(root)])
+
+        entries = {
+            entry["name"]: entry
+            for entry in json.loads(as_json)["required"]
+            + json.loads(as_json)["optional"]
+        }
+        self.assertEqual(entries["old"]["deprecated"], "use @NAME@")
+        self.assertIsNone(entries["name"]["deprecated"])
+        self.assertIn("(deprecated: use @NAME@)", as_text)
+        self.assertNotIn("--zed", as_text)
 
     def test_the_dry_run_prints_the_sorted_relative_paths_and_writes_nothing(
         self,
@@ -1067,11 +1183,18 @@ class MainDescribeTestCase(unittest.TestCase):
         data = json.loads(out)
         self.assertEqual(
             list(data["required"][0]),
-            ["name", "pattern", "cli_help", "reason"],
+            ["name", "pattern", "cli_help", "reason", "deprecated"],
         )
         self.assertEqual(
             list(data["optional"][0]),
-            ["name", "pattern", "cli_help", "default", "default_from"],
+            [
+                "name",
+                "pattern",
+                "cli_help",
+                "default",
+                "default_from",
+                "deprecated",
+            ],
         )
 
     def test_the_output_option_may_follow_the_reference_or_not(self) -> None:

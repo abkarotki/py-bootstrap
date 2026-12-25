@@ -72,7 +72,10 @@ def prepare_cli_parser(
     shown = []
     for param in described.required + described.optional:
         text = get_param_help(
-            param.cli_help, param.pattern, _note(param, described.reasons)
+            param.cli_help,
+            param.pattern,
+            _note(param, described.reasons),
+            param.deprecated,
         )
         group.add_argument(
             get_option_name(param.name),
@@ -107,7 +110,9 @@ def run(namespace: argparse.Namespace, bootstrap: Bootstrap | None) -> int:
     """Make the plan and apply it, or print its paths for `--dry-run`.
 
     After a write the `next steps:` block of the plan is printed (nothing
-    for a bootstrap with none, nothing under `--dry-run`)."""
+    for a bootstrap with none, nothing under `--dry-run`). A deprecated
+    value named by a file is a WARNING of the log (`make_plan`), not
+    output."""
     assert bootstrap is not None, "build gets its target"
     if namespace.force:
         on_conflict = OnConflict.OVERWRITE

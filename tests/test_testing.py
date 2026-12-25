@@ -1,6 +1,7 @@
 """`py_bootstrap.testing`: the contract of a bootstrap, for its author."""
 
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -970,6 +971,31 @@ class BootstrapContractMixinTestCase(TestCase):
         self.assertEqual(result.testsRun, 1)
         self.assertEqual((result.failures, result.errors), ([], []))
 
+    def test_a_domain_that_names_a_deprecated_value_passes_and_logs(
+        self,
+    ) -> None:
+        self.domain(
+            {
+                "one/__init__.py": source(
+                    'old = Param("x", deprecated="use @NEW@")'
+                ),
+                "one/f.txt.tmpl": "@OLD@",
+            }
+        )
+
+        class Case(testing.BootstrapContractMixin, unittest.TestCase):
+            DOMAIN = "tsttd"
+
+        with self.assertLogs("py_bootstrap", level="WARNING") as logged:
+            result = run_case(Case)
+
+        self.assertEqual(result.testsRun, 1)
+        self.assertEqual((result.failures, result.errors), ([], []))
+        self.assertIn(
+            "@OLD@ is deprecated: use @NEW@",
+            [record.getMessage() for record in logged.records],
+        )
+
     def test_the_required_params_come_from_params_by_id(self) -> None:
         self.domain(
             {
@@ -1213,3 +1239,68 @@ class NothingOutsideTestCase(TestCase):
         testing.check(ENTITY, {"name": "order"})
 
         self.assertEqual(dict(os.environ), before)
+
+
+class DeprecatedTestCase(TestCase):
+    def test_a_deprecated_own_value_that_no_file_uses_is_no_problem(
+        self,
+    ) -> None:
+        body = """
+        old = Param("x", deprecated="use @NEW@")
+
+        @computed(deprecated="use @NEW@")
+        def old_too(self) -> str:
+            return "v"
+        """
+        root = write_bootstrap(self, {"a.txt": "plain"}, body)
+
+        self.assertEqual(testing.check_bootstrap(load(root)), ())
+        self.assertEqual(testing.check(root), ())
+
+    def test_an_unmarked_value_is_a_problem_beside_a_deprecated_one(
+        self,
+    ) -> None:
+        body = """
+        old = Param("x", deprecated="use @NEW@")
+        lonely_param = Param("x")
+        """
+        root = write_bootstrap(self, {"a.txt": "plain"}, body)
+
+        for problems in (
+            testing.check_bootstrap(load(root)),
+            testing.check(root),
+        ):
+            with self.subTest(problems=problems):
+                self.assertTrue(any("lonely_param" in p for p in problems))
+                self.assertFalse(
+                    any(re.search(r"\bold\b", p) for p in problems)
+                )
+
+    def test_a_value_read_only_by_a_deprecated_unused_one_is_a_problem(
+        self,
+    ) -> None:
+        body = """
+        base_value = Param("x")
+
+        @computed(deprecated="use @NEW@")
+        def old(self) -> str:
+            return self.base_value
+        """
+        root = write_bootstrap(self, {"a.txt": "plain"}, body)
+
+        problems = testing.check(root)
+
+        self.assertTrue(any("base_value" in line for line in problems))
+
+    def test_a_use_of_a_deprecated_value_is_logged_and_passes(self) -> None:
+        with self.assertLogs("py_bootstrap", level="WARNING") as logged:
+            problems = testing.check(FIXTURES / "deprecated_includer")
+
+        self.assertEqual(problems, ())
+        self.assertIn(
+            "@OLD@ is deprecated: use @NEW@",
+            [record.getMessage() for record in logged.records],
+        )
+
+    def test_the_includee_with_its_own_deprecated_value_passes(self) -> None:
+        self.assertEqual(testing.check(FIXTURES / "deprecated_includee"), ())

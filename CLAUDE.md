@@ -28,7 +28,7 @@ environments and interpreters (`.python-version` is 3.13).
 make check         # what CI runs: lint, coverage, wheel-test, doc, cl-check
 make lint          # black --check, isort --check, flake8, mypy
 make test          # unittest on the working tree (quick; not in check)
-make coverage      # the same under coverage; fails below 95%
+make coverage      # the same under coverage; fails below 99%
 make wheel-test    # unittest on the built wheel, PYTHONS="3.13 3.14 3.15"
 make format        # isort, black
 make doc           # apidoc, then Sphinx; warnings are errors
@@ -68,7 +68,8 @@ cheat sheet with a page per command; `tests/test_examples.py` keeps its pages in
 - `params`: `Param` (an option), `computed` (derived, lazy), `Params` (strict, or silent with
   `UNDEFINED` for diagnosis), `NameParams`, `git_config`, `pin` (the default `>=X.Y.Z,<X.(Y+1)`
   of an installed distribution). A pattern is a whole-value match
-  (`re.fullmatch`) on every read of a given and of a default value.
+  (`re.fullmatch`) on every read of a given and of a default value. `deprecated="reason"` on
+  either marks a value kept for includers: exempt from `diagnose`, warned by `make_plan` when named.
 - `render`: `@NAME@` placeholders (`@@` is a literal `@`); only `*.tmpl` files are rendered;
   paths are rendered too; a `dot-` prefix of a name gives a dotfile.
 - `bootstrap`: `Bootstrap` (with `next_steps` and `exclude`, the descriptor's `NEXT_STEPS` and `EXCLUDE`), `unmatched_excludes`, `SourceFile`, `collect_next_steps`, `compose_params` (nested: own class, `compose_params` of each

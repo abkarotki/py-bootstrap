@@ -79,14 +79,16 @@ def _param_lines(entries: list[dict[str, Any]]) -> list[str]:
     width = max(len(name) for name in names)
     lines = []
     for name, entry in zip(names, entries):
-        parts = [get_param_help(entry["cli_help"], entry["pattern"])]
+        note = ""
         if entry.get("reason"):
-            parts.append(f"(required: {entry['reason']})")
+            note = f"(required: {entry['reason']})"
         elif entry.get("default") is not None:
-            parts.append(f"(default: {entry['default']!r})")
+            note = f"(default: {entry['default']!r})"
         elif entry.get("default_from"):
-            parts.append(f"(default: {entry['default_from']})")
-        text = " ".join(part for part in parts if part)
+            note = f"(default: {entry['default_from']})"
+        text = get_param_help(
+            entry["cli_help"], entry["pattern"], note, entry.get("deprecated")
+        )
         lines.append(f"  {name:<{width}}  {text}" if text else f"  {name}")
     return lines
 

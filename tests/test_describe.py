@@ -28,6 +28,7 @@ ENTITY_DATA = {
             "pattern": "[a-z][a-z0-9]*([-_][a-z0-9]+)*",
             "cli_help": "kebab or snake case",
             "reason": None,
+            "deprecated": None,
         }
     ],
     "optional": [],
@@ -86,12 +87,19 @@ class DescribeTestCase(unittest.TestCase):
 
         self.assertEqual(
             list(data["required"][0]),
-            ["name", "pattern", "cli_help", "reason"],
+            ["name", "pattern", "cli_help", "reason", "deprecated"],
         )
         for entry in data["optional"]:
             self.assertEqual(
                 list(entry),
-                ["name", "pattern", "cli_help", "default", "default_from"],
+                [
+                    "name",
+                    "pattern",
+                    "cli_help",
+                    "default",
+                    "default_from",
+                    "deprecated",
+                ],
             )
 
     def test_a_string_reference_is_the_same_as_a_path(self) -> None:
@@ -165,12 +173,14 @@ class DescribeTestCase(unittest.TestCase):
                     "pattern": "z+",
                     "cli_help": "last",
                     "reason": None,
+                    "deprecated": None,
                 },
                 {
                     "name": "word",
                     "pattern": "",
                     "cli_help": "",
                     "reason": None,
+                    "deprecated": None,
                 },
             ],
         )
@@ -183,6 +193,7 @@ class DescribeTestCase(unittest.TestCase):
                     "cli_help": "",
                     "default": "a",
                     "default_from": None,
+                    "deprecated": None,
                 },
                 {
                     "name": "app",
@@ -190,6 +201,7 @@ class DescribeTestCase(unittest.TestCase):
                     "cli_help": "empty",
                     "default": "",
                     "default_from": None,
+                    "deprecated": None,
                 },
                 {
                     "name": "beta",
@@ -197,6 +209,7 @@ class DescribeTestCase(unittest.TestCase):
                     "cli_help": "the beta",
                     "default": "b",
                     "default_from": None,
+                    "deprecated": None,
                 },
             ],
         )
@@ -245,6 +258,7 @@ class DescribeTestCase(unittest.TestCase):
                     "cli_help": "how it is derived",
                     "default": None,
                     "default_from": "derived",
+                    "deprecated": None,
                 }
             ],
         )
@@ -270,6 +284,7 @@ class DescribeTestCase(unittest.TestCase):
                     "cli_help": "from git",
                     "default": None,
                     "default_from": "git config user.name",
+                    "deprecated": None,
                 }
             ],
         )
@@ -295,6 +310,7 @@ class DescribeTestCase(unittest.TestCase):
                     "pattern": "",
                     "cli_help": "from git",
                     "reason": "git config user.name is not set",
+                    "deprecated": None,
                 }
             ],
         )
@@ -356,3 +372,80 @@ class DescribeBootstrapTestCase(unittest.TestCase):
     def test_an_undeclared_placeholder_is_an_error(self) -> None:
         with self.assertRaises(errors.UnknownPlaceholderError):
             describe_bootstrap(load(str(FIXTURES / "typo")))
+
+
+class DeprecatedTestCase(unittest.TestCase):
+    def test_a_deprecated_required_param_gives_its_reason_as_the_last_key(
+        self,
+    ) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@OLD@ @NEW@\n"},
+            "old = Param(cli_help='was it', deprecated='use @NEW@')\n"
+            "new = Param()",
+        )
+
+        data = describe(root)
+
+        old, new = data["required"]
+        self.assertEqual(
+            old,
+            {
+                "name": "old",
+                "pattern": "",
+                "cli_help": "was it",
+                "reason": None,
+                "deprecated": "use @NEW@",
+            },
+        )
+        self.assertEqual(list(old)[-1], "deprecated")
+        self.assertIsNone(new["deprecated"])
+
+    def test_a_deprecated_optional_param_gives_its_reason_as_the_last_key(
+        self,
+    ) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@OLD@ @NEW@ @DER@\n"},
+            "old = Param('x', deprecated='use @NEW@')\n"
+            "new = Param('y')\n"
+            "der = Param(lambda p: 'd', deprecated='use @NEW@')",
+        )
+
+        data = describe(root)
+
+        by_name = {entry["name"]: entry for entry in data["optional"]}
+        self.assertEqual(by_name["old"]["deprecated"], "use @NEW@")
+        self.assertEqual(by_name["der"]["deprecated"], "use @NEW@")
+        self.assertIsNone(by_name["new"]["deprecated"])
+        for entry in data["optional"]:
+            self.assertEqual(list(entry)[-1], "deprecated")
+
+    def test_a_deprecated_computed_is_in_neither_list(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@OLD@\n"},
+            "@computed(deprecated='use @NEW@')\n"
+            "def old(self) -> str:\n    return 'v'",
+        )
+
+        data = describe(root)
+
+        self.assertEqual((data["required"], data["optional"]), ([], []))
+
+    def test_the_dict_with_a_reason_is_plain_data_that_json_takes(self) -> None:
+        root = write_bootstrap(
+            self, {"a.txt.tmpl": "@OLD@\n"}, "old = Param('x', deprecated='r')"
+        )
+
+        data = describe(root)
+
+        self.assertEqual(json.loads(json.dumps(data)), data)
+
+    def test_describe_gives_no_warning_and_logs_nothing(self) -> None:
+        root = write_bootstrap(
+            self, {"a.txt.tmpl": "@OLD@\n"}, "old = Param('x', deprecated='r')"
+        )
+
+        with self.assertNoLogs("py_bootstrap", level="WARNING"):
+            describe(root)

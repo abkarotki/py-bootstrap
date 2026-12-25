@@ -1,3 +1,4 @@
+import copy
 import importlib.metadata
 import os
 import subprocess
@@ -957,3 +958,122 @@ class NonStrValueTestCase(unittest.TestCase):
                 return str(int(self.name))
 
         self.assertIs(P(silent=True)["number"], UNDEFINED)
+
+
+class DeprecatedTestCase(unittest.TestCase):
+    BAD_REASONS: list[Any] = ["", "   ", "\t\n", 5, b"use @NEW@", ["use"]]
+
+    def test_a_computed_may_be_called_with_a_reason(self) -> None:
+        class P(Params):
+            base = Param("x")
+
+            @computed(deprecated="use @NEW@")
+            def old(self) -> str:
+                return self.base * 2
+
+        self.assertIsInstance(P.old, computed)
+        self.assertEqual(P.old.deprecated, "use @NEW@")
+        self.assertEqual(P().old, "xx")
+
+    def test_a_computed_survives_a_copy_with_its_reason_and_function(
+        self,
+    ) -> None:
+        class P(Params):
+            @computed(deprecated="use @NEW@")
+            def old(self) -> str:
+                return "v"
+
+            @computed
+            def fresh(self) -> str:
+                return "w"
+
+        for name, reason in (("old", "use @NEW@"), ("fresh", None)):
+            attr = cast(computed, P.declared()[name])
+            for copied in (copy.copy(attr), copy.deepcopy(attr)):
+                with self.subTest(name=name):
+                    self.assertIsInstance(copied, computed)
+                    self.assertEqual(copied.deprecated, reason)
+                    self.assertIs(copied.func, attr.func)
+                    self.assertEqual(copied.name, name)
+
+    def test_a_bare_computed_is_not_deprecated(self) -> None:
+        class P(Params):
+            @computed
+            def fresh(self) -> str:
+                return "v"
+
+        self.assertIsInstance(P.fresh, computed)
+        self.assertIsNone(P.fresh.deprecated)
+        self.assertEqual(P().fresh, "v")
+
+    def test_a_computed_called_with_nothing_is_a_type_error(self) -> None:
+        with self.assertRaises(TypeError):
+            cast(Any, computed)()
+
+    def test_a_computed_with_a_bad_reason_is_a_bootstrap_error(self) -> None:
+        for reason in self.BAD_REASONS:
+            with self.subTest(reason=reason):
+                with self.assertRaises(errors.BootstrapError) as caught:
+
+                    class P(Params):
+                        @computed(deprecated=reason)
+                        def stale_value(self) -> str:
+                            return "v"
+
+                self.assertIn("stale_value", str(caught.exception))
+
+    def test_a_param_has_a_reason_or_none(self) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+            fresh = Param("y")
+
+        self.assertEqual(P.old.deprecated, "use @NEW@")
+        self.assertIsNone(P.fresh.deprecated)
+        self.assertIsNone(NameParams.name.deprecated)
+
+    def test_the_reason_of_a_param_is_keyword_only(self) -> None:
+        with self.assertRaises(TypeError):
+            cast(Any, Param)("x", "[a-z]+", "help", "use @NEW@")
+        with self.assertRaises(TypeError):
+            cast(Any, Param)("x", "[a-z]+", "help", "text", "use @NEW@")
+
+    def test_a_param_with_a_bad_reason_is_a_bootstrap_error(self) -> None:
+        for reason in self.BAD_REASONS:
+            with self.subTest(reason=reason):
+                with self.assertRaises(errors.BootstrapError) as caught:
+
+                    class P(Params):
+                        stale_value = Param("x", deprecated=reason)
+
+                self.assertIn("stale_value", str(caught.exception))
+
+    def test_a_deprecated_param_is_read_as_any_other(self) -> None:
+        class P(Params):
+            old = Param("abc", pattern="[a-z]+", deprecated="use @NEW@")
+
+        self.assertEqual(P().old, "abc")
+        self.assertEqual(P({"old": "xyz"}).old, "xyz")
+        self.assertEqual(P.old.default, "abc")
+        self.assertEqual(P.old.pattern, "[a-z]+")
+        with self.assertRaises(errors.InvalidParamError):
+            P({"old": "NO"}).old
+
+    def test_a_deprecated_param_without_a_default_is_required(self) -> None:
+        class P(Params):
+            old = Param(deprecated="use @NEW@")
+
+        with self.assertRaises(errors.MissingValueError):
+            P().old
+        self.assertEqual(P({"old": "v"}).old, "v")
+
+    def test_a_deprecated_param_is_an_option_of_the_class(self) -> None:
+        class P(Params):
+            old = Param("x", deprecated="use @NEW@")
+
+            @computed(deprecated="use @NEW@")
+            def old_too(self) -> str:
+                return "v"
+
+        self.assertIn("old", P.options())
+        self.assertNotIn("old_too", P.options())
+        self.assertIn("old_too", P.declared())

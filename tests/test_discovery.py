@@ -1397,3 +1397,91 @@ class KebabIdTestCase(unittest.TestCase):
         self.assertIn(
             "dom/one-way -> dom/two-way -> dom/one-way", str(raised.exception)
         )
+
+
+class BrokenDeprecatedTestCase(unittest.TestCase):
+    """An invalid `deprecated` breaks the bootstrap that declares it."""
+
+    BODIES = {
+        "an empty reason of a param": 'stale_marker = Param("x", deprecated="")',
+        "a blank reason of a param": 'stale_marker = Param("x", deprecated="  ")',
+        "an int reason of a param": 'stale_marker = Param("x", deprecated=5)',
+        "an empty reason of a computed": (
+            '@computed(deprecated="")\ndef stale_marker(self) -> str:\n    return "v"'
+        ),
+        "a blank reason of a computed": (
+            '@computed(deprecated=" \\t")\ndef stale_marker(self) -> str:\n'
+            '    return "v"'
+        ),
+        "an int reason of a computed": (
+            "@computed(deprecated=5)\ndef stale_marker(self) -> str:\n    return 'v'"
+        ),
+    }
+
+    def setUp(self) -> None:
+        purge_path_modules(self)
+
+    def test_a_fixture_with_an_empty_reason_is_broken_and_names_the_param(
+        self,
+    ) -> None:
+        with self.assertRaises(errors.BrokenBootstrapError) as caught:
+            load(FIXTURES / "broken_deprecated")
+
+        self.assertEqual(caught.exception.id, "broken_deprecated")
+        self.assertIn(
+            "stale_marker", caught.exception.args[0] + caught.exception.reason
+        )
+
+    def test_an_invalid_reason_is_a_broken_bootstrap_that_names_the_value(
+        self,
+    ) -> None:
+        for label, body in self.BODIES.items():
+            with self.subTest(label):
+                root = write_bootstrap(self, {"a.txt": "a"}, body)
+
+                with self.assertRaises(errors.BrokenBootstrapError) as caught:
+                    load(root)
+
+                self.assertIn(
+                    "stale_marker",
+                    caught.exception.args[0] + caught.exception.reason,
+                )
+
+    def test_a_valid_reason_loads(self) -> None:
+        root = write_bootstrap(
+            self,
+            {"a.txt": "a"},
+            'stale_marker = Param("x", deprecated="use @NEW@")\n'
+            '@computed(deprecated="use @NEW@")\n'
+            'def old_too(self) -> str:\n    return "v"',
+        )
+
+        self.assertEqual(load(root).params.stale_marker.deprecated, "use @NEW@")
+
+    def test_the_list_shows_it_broken_and_its_sibling_fine(self) -> None:
+        make_domain_package(
+            self,
+            "tstdom_deprecated",
+            {
+                "bad": (
+                    "from py_bootstrap.params import Param, Params as B\n"
+                    'DESCRIPTION = "Bad"\n\n\n'
+                    "class Params(B):\n"
+                    '    stale_marker = Param("x", deprecated="")\n'
+                ),
+                "good": (
+                    "from py_bootstrap.params import Param, Params as B\n"
+                    'DESCRIPTION = "Good"\n\n\n'
+                    "class Params(B):\n"
+                    '    stale_marker = Param("x", deprecated="use @NEW@")\n'
+                ),
+            },
+        )
+        patch_entry_points(self, [("dep", "tstdom_deprecated")])
+
+        listed = {item.id: item for item in list_bootstraps()}
+
+        self.assertIsNone(listed["dep/good"].reason)
+        reason = listed["dep/bad"].reason
+        self.assertIsNotNone(reason)
+        self.assertIn("stale_marker", reason or "")

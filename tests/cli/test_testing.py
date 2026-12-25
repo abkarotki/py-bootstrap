@@ -3,9 +3,11 @@
 import argparse
 import contextlib
 import io
+import os
 import sys
 import unittest
 from collections.abc import Sequence
+from unittest import mock
 
 from py_bootstrap.__main__ import main
 from py_bootstrap.cli.parsers import COMMANDS, build_parser
@@ -18,6 +20,7 @@ from tests.helpers import (
     forbid_entry_points,
     isolate_logging,
     make_tmp,
+    purge_path_modules,
 )
 from tests.helpers import run as run_main
 from tests.helpers import use_domains, write_bootstrap
@@ -294,3 +297,38 @@ class NonStrValueTestCase(TestCase):
                 self.assertTrue(lines[0].startswith(load(root).id), lines[0])
                 self.assertIn("count", lines[0])
                 self.assertIn("int", lines[0])
+
+
+class DeprecatedTestCase(TestCase):
+    def test_a_deprecated_value_is_a_warning_on_stderr_and_the_test_passes(
+        self,
+    ) -> None:
+        purge_path_modules(self)
+
+        code, out, err = run_main(
+            ["test", str(FIXTURES / "deprecated_includer")]
+        )
+
+        self.assertEqual(code, 0)
+        self.assertIn("WARNING: @OLD@ is deprecated: use @NEW@", err)
+
+    def test_the_help_marks_a_deprecated_param(self) -> None:
+        self.enterContext(mock.patch.dict(os.environ, {"COLUMNS": "400"}))
+        root = write_bootstrap(
+            self,
+            {"a.txt.tmpl": "@OLD@ @FRESH@"},
+            "old = Param('x', pattern='[a-z]+', cli_help='was it',"
+            " deprecated='use --fresh')\n"
+            "fresh = Param('y', cli_help='is it')",
+        )
+
+        code, out, _ = run_exit(["test", str(root), "--help"])
+
+        lines = {
+            line.split()[0]: line for line in out.splitlines() if "--" in line
+        }
+        self.assertEqual(code, 0)
+        self.assertIn(
+            "was it (pattern: [a-z]+) (deprecated: use --fresh)", lines["--old"]
+        )
+        self.assertNotIn("deprecated", lines["--fresh"])

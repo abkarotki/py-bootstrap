@@ -31,9 +31,12 @@ def describe_bootstrap(bootstrap: Bootstrap) -> dict[str, Any]:
     Keys, in this order::
 
         "id", "description"            the id and the whole description
-        "required": [{"name", "pattern", "cli_help", "reason"}]
+        "required": [
+            {"name", "pattern", "cli_help", "reason", "deprecated"}
+        ]
         "optional": [
-            {"name", "pattern", "cli_help", "default", "default_from"}
+            {"name", "pattern", "cli_help", "default", "default_from",
+             "deprecated"}
         ]
         "files": [str]                 sorted, placeholders as written
         "next_steps": [str]            the `NEXT_STEPS` texts, as written
@@ -50,13 +53,18 @@ def describe_bootstrap(bootstrap: Bootstrap) -> dict[str, Any]:
     no default at all). `next_steps` is the text of `NEXT_STEPS` of the
     bootstrap, then of each of its includes (those that have one), stripped
     and with the `@NAME@` placeholders as written; empty for none.
+    `deprecated` is `None` or the reason of a deprecated `Param`.
     """
     described = describe_plan(bootstrap)
     return {
         "id": bootstrap.id,
         "description": bootstrap.description,
         "required": [
-            {**_entry(param), "reason": described.reasons.get(param.name)}
+            {
+                **_entry(param),
+                "reason": described.reasons.get(param.name),
+                "deprecated": param.deprecated,
+            }
             for param in described.required
         ],
         "optional": [
@@ -64,6 +72,7 @@ def describe_bootstrap(bootstrap: Bootstrap) -> dict[str, Any]:
                 **_entry(param),
                 "default": _default(param),
                 "default_from": param.default_from,
+                "deprecated": param.deprecated,
             }
             for param in described.optional
         ],

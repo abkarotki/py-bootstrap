@@ -373,6 +373,95 @@ class FormatDescriptionTextTestCase(unittest.TestCase):
         self.assertIn("  --x  plain (default: 'd')", text)
 
 
+class FormatDescriptionDeprecatedTestCase(unittest.TestCase):
+    def test_the_line_of_a_deprecated_param_ends_with_its_reason(self) -> None:
+        text = format_description(
+            data(
+                required=[
+                    {
+                        "name": "old",
+                        "pattern": "[a-z]+",
+                        "cli_help": "was it",
+                        "reason": None,
+                        "deprecated": "use @NEW@",
+                    },
+                    {
+                        "name": "new",
+                        "pattern": "",
+                        "cli_help": "is it",
+                        "reason": None,
+                        "deprecated": None,
+                    },
+                ],
+                optional=[
+                    {
+                        "name": "o",
+                        "pattern": "",
+                        "cli_help": "plain",
+                        "default": "d",
+                        "default_from": None,
+                        "deprecated": "use @NEW@",
+                    },
+                    {
+                        "name": "g",
+                        "pattern": "",
+                        "cli_help": "derived",
+                        "default": None,
+                        "default_from": "git config user.name",
+                        "deprecated": "gone",
+                    },
+                    {
+                        "name": "bare",
+                        "pattern": "",
+                        "cli_help": "",
+                        "default": None,
+                        "default_from": None,
+                        "deprecated": "gone",
+                    },
+                ],
+            ),
+            "text",
+        )
+
+        self.assertEqual(
+            text,
+            "a/b\nThing\n\n"
+            "required:\n"
+            "  --old  was it (pattern: [a-z]+) (deprecated: use @NEW@)\n"
+            "  --new  is it\n"
+            "\n"
+            "optional:\n"
+            "  --o     plain (default: 'd') (deprecated: use @NEW@)\n"
+            "  --g     derived (default: git config user.name)"
+            " (deprecated: gone)\n"
+            "  --bare  (deprecated: gone)",
+        )
+
+    def test_a_reason_of_a_required_param_comes_before_the_deprecation(
+        self,
+    ) -> None:
+        text = format_description(
+            data(
+                required=[
+                    {
+                        "name": "author",
+                        "pattern": "",
+                        "cli_help": "who",
+                        "reason": "git config user.name is not set",
+                        "deprecated": "use @WHO@",
+                    }
+                ]
+            ),
+            "text",
+        )
+
+        self.assertIn(
+            "  --author  who (required: git config user.name is not set)"
+            " (deprecated: use @WHO@)",
+            text,
+        )
+
+
 class FormatDescriptionJsonTestCase(unittest.TestCase):
     def test_json_is_the_dict_indented_by_two(self) -> None:
         text = format_description(FULL, "json")

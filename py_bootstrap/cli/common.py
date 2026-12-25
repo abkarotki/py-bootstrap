@@ -55,13 +55,24 @@ def next_steps_lines(texts: Sequence[str]) -> list[str]:
     return lines
 
 
-def get_param_help(cli_help: str, pattern: str, note: str = "") -> str:
-    """The help of a param: its `cli_help`, ` (pattern: <pattern>)` and the
-    `note` (where a default comes from, why it is required), the parts that
-    are empty dropped, joined by one space."""
+def get_param_help(
+    cli_help: str,
+    pattern: str,
+    note: str = "",
+    deprecated: str | None = None,
+) -> str:
+    """The help of a param: its `cli_help`, ` (pattern: <pattern>)`, the
+    `note` (where a default comes from, why it is required) and
+    ` (deprecated: <reason>)`, the parts that are empty dropped, joined by
+    one space."""
     return " ".join(
         part
-        for part in (cli_help, f"(pattern: {pattern})" if pattern else "", note)
+        for part in (
+            cli_help,
+            f"(pattern: {pattern})" if pattern else "",
+            note,
+            f"(deprecated: {deprecated})" if deprecated else "",
+        )
         if part
     )
 

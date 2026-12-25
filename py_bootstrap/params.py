@@ -55,16 +55,28 @@ class Param:
     cli_help: str
     """One line, shown by `--help` and `describe`."""
 
+    deprecated: str | None
+    """The reason it is kept for the includers (`use @NEW@`), or `None`.
+    A deprecated value is read as any other; `diagnose` does not call it
+    unused, and a build that names it warns."""
+
     def __init__(
-        self, default: Default = None, *, pattern: str = "", cli_help: str = ""
+        self,
+        default: Default = None,
+        *,
+        pattern: str = "",
+        cli_help: str = "",
+        deprecated: str | None = None,
     ) -> None:
         self.name = ""
         self.default = default
         self.pattern = pattern
         self.cli_help = cli_help
+        self.deprecated = deprecated
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = name
+        _check_reason(name, self.deprecated)
 
     @property
     def default_from(self) -> str | None:
@@ -87,9 +99,24 @@ class Param:
         return instance._get_param_value(self)
 
 
+def _check_reason(name: str, reason: object) -> None:
+    """`reason` is `None` or a `str` with something in it; else a
+    `BootstrapError` naming the attribute `name`."""
+    if reason is None:
+        return
+    if not isinstance(reason, str) or not reason.strip():
+        raise BootstrapError(
+            f"{name}: deprecated must be a non-empty str (the reason), "
+            f"not {reason!r}"
+        )
+
+
 class computed:  # noqa: N801 - a decorator, spelled like one
     """A derived value: a method of a `Params` class that returns a string
     (anything else is a `BootstrapError` naming it).
+
+    Bare (`@computed`) or called with `deprecated=` (`@computed(deprecated=
+    "use @NEW@")`); a call with nothing is a `TypeError`.
 
     Lazy and cached per instance; not an option, so it cannot be given.
     What it reads brings those params: a template that uses it makes the
@@ -98,9 +125,43 @@ class computed:  # noqa: N801 - a decorator, spelled like one
 
     name: str
 
-    def __init__(self, func: Callable[[Any], str]) -> None:
+    func: Callable[[Any], str]
+
+    deprecated: str | None
+    """As `Param.deprecated`."""
+
+    @overload
+    def __new__(
+        cls, func: Callable[[Any], str], *, deprecated: str | None = None
+    ) -> computed: ...
+
+    @overload
+    def __new__(  # type: ignore[misc]  # the call with deprecated= gives the decorator
+        cls, func: None = None, *, deprecated: str
+    ) -> Callable[[Callable[[Any], str]], computed]: ...
+
+    def __new__(
+        cls,
+        func: Callable[[Any], str] | None = None,
+        *,
+        deprecated: str | None = None,
+    ) -> Any:
+        if func is None:
+            if deprecated is None:
+                raise TypeError(
+                    "computed needs a function or deprecated=: use @computed"
+                )
+            return lambda function: cls(function, deprecated=deprecated)
+        _check_reason(func.__name__, deprecated)
+        self = super().__new__(cls)
         self.func = func
         self.name = func.__name__
+        self.deprecated = deprecated
+        return self
+
+    def __getnewargs_ex__(self) -> tuple[tuple[Any, ...], dict[str, Any]]:
+        """What `copy` and `pickle` give `__new__` back."""
+        return (self.func,), {"deprecated": self.deprecated}
 
     def __set_name__(self, owner: type, name: str) -> None:
         self.name = name
