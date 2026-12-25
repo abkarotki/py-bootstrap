@@ -41,8 +41,10 @@ files:
 
 The required params, the optional ones with their defaults and the files the
 build would write (names are shown unrendered). `--output json` gives the same
-for a program: `{"id", "description", "required", "optional", "files"}`. In
-Python: `py_bootstrap.describe("./hello")`.
+for a program: `{"id", "description", "required", "optional", "files",
+"next_steps"}`; a param that its author deprecated has its reason under
+`deprecated` (`null` for the others) and ends its text line with
+`(deprecated: <reason>)`. In Python: `py_bootstrap.describe("./hello")`.
 
 `bootstrap build ./hello --help` shows the params as options of `build`.
 
@@ -64,6 +66,9 @@ pattern as a whole.
   invalid param, a `@computed` that raises, a clash of files, a path that cannot
   be written (a file where a directory goes, a read-only destination) or one
   that leaves `--dest` is reported, naming it, before the first file.
+- **Deprecated values.** A build whose files name a value that the author
+  deprecated logs a `WARNING` with the reason (`-v` is not needed) and goes
+  on; the plan keeps them in `Plan.warnings`.
 - **Exit code.** 0, or 1 with the message on stderr.
 - **Log.** `bootstrap -v build ...` logs a line per written file, `-vv` also
   the details (`--verbosity=N` is the same).
