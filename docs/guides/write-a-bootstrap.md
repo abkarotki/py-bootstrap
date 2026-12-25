@@ -89,7 +89,7 @@ no such param is an error that names it.
 
 An attribute of `Params` is a value that a placeholder can read:
 
-`Param(default=None, *, pattern="", cli_help="")`
+`Param(default=None, *, pattern="", cli_help="", deprecated=None)`
 : An option of the CLI and a keyword of `build`. With no default it is
   required. A default is a string, or a function of the params that returns
   one (`git_config("user.email")`, `pin("my-lib")`, or your own); a function
@@ -100,11 +100,16 @@ An attribute of `Params` is a value that a placeholder can read:
   version of my-lib` for those two, `derived` for your own function. The `pattern` is a regular
   expression that the **whole** value must match; `--help` and `describe` show
   it and the CLI refuses a value that does not match. `cli_help` is the line
-  shown by `--help`.
+  shown by `--help`. `deprecated="use @NEW@"` marks a name kept for the
+  bootstraps that include this one: `check` does not call it unused, a
+  build whose files name it logs a warning with the reason, and `describe`
+  and `--help` mark it (see [Compose bootstraps](compose-bootstraps.md)).
 
 `@computed`
 : A method that derives a value from the other params. It is read lazily and
   must return a `str` (anything else is an error naming the param).
+  `@computed(deprecated="use @NEW@")` marks it as kept for the includers,
+  as for `Param`.
 
 `NameParams`
 : Brings `name` (kebab or snake case) and what is derived from it:
