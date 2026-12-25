@@ -1,1 +1,0 @@
-Added `deprecated="<reason>"` to `Param(...)` and `@computed(deprecated=...)`: a value kept for the includers of a bootstrap. `test` no longer reports it as unused, a build whose files name it logs a warning (`Plan.warnings`), and `describe` and `--help` mark it (the key `"deprecated"` of each entry of `describe`).

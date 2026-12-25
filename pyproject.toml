@@ -1,6 +1,6 @@
 [project]
 name = "ak-py-bootstrap"
-version = "0.13.0"
+version = "0.14.0"
 description = "Provides functionality for generating skeletons for Python projects."
 readme = "README.md"
 requires-python = ">=3.13"
